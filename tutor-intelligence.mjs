@@ -1,3 +1,15 @@
+
+const profiles = {
+  beginner: { label:'Beginner', maxTokens:10000, retrievalLimit:10, routineReview:true, instruction:'Assume no prior knowledge of the current concept. Explain prerequisite terms in plain language, give intuition and an everyday analogy when useful, then build the formal definition or formula one step at a time. Define every symbol and unit, walk through a simple example, identify common misconceptions, and end with one short comprehension check. Do not skip source concepts. Prefer clarity over speed; do not introduce advanced theory unnecessarily.' },
+  balanced: { label:'Medium-paced', maxTokens:8000, retrievalLimit:10, routineReview:true, instruction:'Assume basic prerequisites. For every source concept give its meaning, how and why it works, essential conditions, important equations and one representative example if useful. Use numbered concept headings and short bullets. Aim for a balanced explanation without repeating elementary prerequisites.' },
+  accelerated: { label:'Quick', maxTokens:5000, retrievalLimit:7, routineReview:false, instruction:'Assume familiarity with prerequisites. Deliver a rapid revision: one short bridge, a numbered list covering every source concept, essential equations and assumptions, key distinctions, and exam-relevant takeaways. Omit optional analogies, long derivations and redundant examples unless explicitly requested. Never omit a source heading, condition or formula merely to be concise. If asked to derive something, give the derivation.' },
+  deep: { label:'Deep', maxTokens:14000, retrievalLimit:14, routineReview:true, instruction:'Teach from first principles through advanced implications. Explain each source concept in order, derive equations where supported, state assumptions, units, validity limits, edge cases and connections, and give worked applications where helpful. Distinguish additional model knowledge from the supplied source. Include one challenging transfer or reasoning question after the explanation, not in place of it. Prioritize conceptual completeness over word count.' }
+};
+export function normalizePace(value) {
+  const key=String(value||'').toLowerCase().trim().replace(/[\s-]+/g,'_');
+  return ({beginner:'beginner',beginner_paced:'beginner',balanced:'balanced',medium:'balanced',medium_paced:'balanced',quick:'accelerated',fast:'accelerated',accelerated:'accelerated',deep:'deep'})[key] || 'balanced';
+}
+export function paceProfile(value) { return profiles[normalizePace(value)]; }
 export function selectModel(main, pace, env=process.env) {
   const general=env.GEMINI_TEXT_MODEL?.trim() || 'gemini-3.5-flash-lite';
   return (pace==='deep' && env.GEMINI_DEEP_MODEL?.trim()) || (main && env.GEMINI_LESSON_MODEL?.trim()) || general;

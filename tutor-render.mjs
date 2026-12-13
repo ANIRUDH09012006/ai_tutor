@@ -130,6 +130,29 @@ export function renderAnswer(doc,text){
 }
 const normalize=s=>String(s||'').replace(/\s+/g,' ').trim();
 const plain=s=>normalize(s.replace(/^\s*#{1,6}\s+/gm,'').replace(/\*\*/g,''));
+// Some existing clients split replies into many individual paragraphs, so
+// exact whole-message matching is not enough. Match raw marked text fragments
+// against known answers, and keep any surrounding UI and event handlers intact.
+export function belongsToReply(text, answers) {
+  const value=normalize(text);
+  if(!value || !/\*\*[^*\n]+\*\*|\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\]|\$\$[\s\S]+?\$\$/.test(value))return false;
+  return [...answers].some(answer=>normalize(answer).includes(value));
+}
+function enhanceFragments(doc,answers) {
+  if(!answers.size||!doc.body)return;
+  const walker=doc.createTreeWalker(doc.body,4);
+  const matched=[];
+  for(let n=walker.nextNode();n;n=walker.nextNode()){
+    const el=n.parentElement;
+    if(!el||el.closest('script,style,textarea,input,select,option,button,a,pre,code,math,svg,[contenteditable],.vt-formatted,[data-vt-workspace]'))continue;
+    if(belongsToReply(n.nodeValue,answers))matched.push(n);
+  }
+  for(const n of matched){
+    if(!n.isConnected)continue;
+    const span=doc.createElement('span');span.className='vt-formatted vt-inline';
+    appendInline(doc,span,n.nodeValue);n.replaceWith(span);
+  }
+}
 function enhance(doc,answers) {
   // Only transform content that matches a known tutor reply, not arbitrary page text.
   const candidates=[...doc.querySelectorAll('article,section,div,p,span,li,pre,blockquote')].reverse();
@@ -162,6 +185,7 @@ function enhance(doc,answers) {
       appendInline(doc,part,value);el.replaceChildren(part);
     }
   }
+  enhanceFragments(doc,answers);
 }
 export function installFormatting(win){
   if(win.__veritasRichText)return;win.__veritasRichText=true;
@@ -175,12 +199,13 @@ export function installFormatting(win){
       if(url.origin===win.location.origin&&url.pathname==='/api/chat'&&response.ok){
         const data=await response.clone().json();
         if(typeof data.answer==='string'&&data.answer.trim()&&data.answer.length<100000){
-          answers.add(data.answer);while(answers.size>30)answers.delete(answers.values().next().value);schedule();
+          answers.add(data.answer);while(answers.size>60)answers.delete(answers.values().next().value);schedule();
         }
       }
     }catch{/* Preserve the original response if formatting cannot be prepared. */}
     return response;
   };
+  win.addEventListener('veritas:reply',event=>{const answer=event.detail?.answer;if(typeof answer==='string'){answers.add(answer);while(answers.size>60)answers.delete(answers.values().next().value);schedule();}});
   new win.MutationObserver(records=>{if(answers.size&&records.some(r=>r.addedNodes.length||r.type==='characterData'))schedule();})
     .observe(win.document.documentElement,{childList:true,subtree:true,characterData:true});
 }

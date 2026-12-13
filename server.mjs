@@ -24,9 +24,10 @@ const server = createServer(async (request, response) => {
     if (requestPath === '/api/chat') return await handleChat(request, response, port);
     if (requestPath === '/api/plan') return await handlePlan(request, response, port);
     if (requestPath.startsWith('/api/notebooks/')) return await handleMaterials(request, response, port, requestPath);
-    if (requestPath === '/_tutor/format.mjs' || requestPath === '/_tutor/format.css') {
+    const enhancements = { '/_tutor/format.mjs':'tutor-render.mjs', '/_tutor/format.css':'tutor-render.css', '/_tutor/workspace.mjs':'tutor-workspace.mjs', '/_tutor/workspace.css':'tutor-workspace.css' };
+    if (Object.hasOwn(enhancements, requestPath)) {
       const isScript = requestPath.endsWith('.mjs');
-      const body = await readFile(join(projectRoot, isScript ? 'tutor-render.mjs' : 'tutor-render.css'));
+      const body = await readFile(join(projectRoot, enhancements[requestPath]));
       response.writeHead(200, { 'content-type': isScript ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' });
       return response.end(body);
     }
@@ -35,10 +36,13 @@ const server = createServer(async (request, response) => {
     const withinRoot = relative(root, filePath);
     if (withinRoot.startsWith('..') || isAbsolute(withinRoot)) { response.writeHead(403); response.end('Forbidden'); return; }
     let body = await readFile(filePath);
-    if (assetPath === 'index.html' && process.env.TUTOR_RICH_TEXT !== 'off') {
+    if (assetPath === 'index.html') {
       const html = body.toString('utf8');
-      const assets = '<link rel="stylesheet" href="/_tutor/format.css"><script type="module" src="/_tutor/format.mjs"></script>';
-      if (!html.includes('/_tutor/format.mjs')) body = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, assets + '</head>') : assets + html;
+      const assets = [
+        process.env.TUTOR_RICH_TEXT !== 'off' && !html.includes('/_tutor/format.mjs') ? '<link rel="stylesheet" href="/_tutor/format.css"><script type="module" src="/_tutor/format.mjs"></script>' : '',
+        process.env.TUTOR_WORKSPACE !== 'off' && !html.includes('/_tutor/workspace.mjs') ? '<link rel="stylesheet" href="/_tutor/workspace.css"><script type="module" src="/_tutor/workspace.mjs"></script>' : ''
+      ].join('');
+      if (assets) body = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, assets + '</head>') : assets + html;
     }
     response.writeHead(200, { 'content-type': types[extname(filePath)] || 'application/octet-stream', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' });
     response.end(body);
