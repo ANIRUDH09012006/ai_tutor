@@ -42,7 +42,8 @@ function makeButton(doc,label,title,click){
 }
 export function installWorkspace(win){
   if(win.__veritasWorkspace)return;win.__veritasWorkspace=true;
-  const doc=win.document;let current=null,closed=false,dock=null,side=null,paceOverride=null,scheduled=false,lastNotebook=null,latestMain=0;
+  const doc=win.document;let current=null,closed=false,dock=null,side=null,paceOverride=null,scheduled=false,lastNotebook=null,latestMain=0,lastLanguage='en';
+  const dockedPaths=new Set();
   let recognition=null,activeMic=null;
   const toolbar=doc.createElement('div');toolbar.className='vt-workspace-tools';toolbar.dataset.vtWorkspace='tools';
   const paceLabel=doc.createElement('label');paceLabel.textContent='Learning mode ';
@@ -67,14 +68,13 @@ export function installWorkspace(win){
   }
   function restoreInline(){for(const el of doc.querySelectorAll('[data-vt-inline-hidden]')){el.removeAttribute('data-vt-inline-hidden');}}
   function hideInline(){
-    if(!current||!dock?.isConnected||dock.hidden)return;
-    const path=current.url.split('#')[0];
+    if(!side?.isConnected||!dock?.isConnected)return;
     for(const el of doc.querySelectorAll('iframe,object,embed,img')){
       if(el.closest('[data-vt-workspace]'))continue;
       try{
         const attr=el.getAttribute('src')||el.getAttribute('data');if(!attr)continue;
         const url=new URL(attr,win.location.href);
-        if(url.origin===win.location.origin&&url.pathname===path)el.setAttribute('data-vt-inline-hidden','');
+        if(url.origin===win.location.origin&&dockedPaths.has(url.pathname))el.setAttribute('data-vt-inline-hidden','');
       }catch{}
     }
   }
@@ -83,7 +83,7 @@ export function installWorkspace(win){
     toggle.textContent=closed?'Open PDF':'Close PDF';
     toggle.setAttribute('aria-expanded',String(Boolean(current&&!closed)));
     if(!current){dock?.remove();side?.classList.remove('vt-side-split');side=null;restoreInline();return;}
-    if(closed){if(dock)dock.hidden=true;side?.classList.remove('vt-side-split');return;}
+    if(closed&&dock?.isConnected&&side?.isConnected){dock.hidden=true;side.classList.remove('vt-side-split');dockedPaths.add(current.url.split('#')[0]);hideInline();return;}
     const target=identifySide(win,doc);
     if(!target){
       dock?.remove();side?.classList.remove('vt-side-split');side=null;restoreInline();
@@ -94,6 +94,8 @@ export function installWorkspace(win){
       // An in-flow panel preserves existing side-chat controls and handlers.
       side.prepend(dock);
     }
+    dockedPaths.add(current.url.split('#')[0]);
+    if(closed){dock.hidden=true;side.classList.remove('vt-side-split');hideInline();return;}
     dock.hidden=false;side.classList.add('vt-side-split');
     const title=dock.querySelector('.vt-source-title'),host=dock.querySelector('.vt-source-body');
     title.textContent=(current.label||'Source')+' · Page '+current.page;
@@ -136,7 +138,7 @@ export function installWorkspace(win){
       if(recognition){try{recognition.stop();}catch{}return;}
       let r;try{r=new SpeechRecognition();}catch{status.textContent='Voice recognition could not start.';return;}
       recognition=r;activeMic=button;
-      r.lang=/^hi/i.test(doc.documentElement.lang)?'hi-IN':'en-IN';
+      r.lang=lastLanguage==='hi'||/^hi/i.test(doc.documentElement.lang)?'hi-IN':'en-IN';
       r.continuous=false;r.interimResults=false;
       r.onresult=e=>{const text=Array.from(e.results).filter(x=>x.isFinal).map(x=>x[0].transcript).join(' ').trim();if(text)insertTranscript(field,text);};
       r.onerror=e=>{status.textContent='Voice input: '+(e.error||'recognition failed');};
@@ -163,8 +165,9 @@ export function installWorkspace(win){
       isChat=url.origin===win.location.origin&&url.pathname==='/api/chat';
       if(isChat&&typeof options?.body==='string'){
         data=JSON.parse(options.body);
+        if(['en','hi'].includes(data.language))lastLanguage=data.language;
         if(paceOverride){data.pace=paceOverride;options={...options,body:JSON.stringify(data)};}
-        if(data.notebookId!==lastNotebook){lastNotebook=data.notebookId;current=null;restoreInline();refreshDock();}
+        if(data.notebookId!==lastNotebook){lastNotebook=data.notebookId;current=null;dockedPaths.clear();restoreInline();refreshDock();}
         if(data.target==='main')seq=++latestMain;
       }
     }catch{}

@@ -139,13 +139,14 @@ export function belongsToReply(text, answers) {
   return [...answers].some(answer=>normalize(answer).includes(value));
 }
 function enhanceFragments(doc,answers) {
-  if(!answers.size||!doc.body)return;
+  if(!doc.body)return;
   const walker=doc.createTreeWalker(doc.body,4);
   const matched=[];
   for(let n=walker.nextNode();n;n=walker.nextNode()){
     const el=n.parentElement;
     if(!el||el.closest('script,style,textarea,input,select,option,button,a,pre,code,math,svg,[contenteditable],.vt-formatted,[data-vt-workspace]'))continue;
-    if(belongsToReply(n.nodeValue,answers))matched.push(n);
+    const assistant=el.closest('[data-role="assistant"],[data-role="tutor"],[data-message-role="assistant"],[data-message-role="tutor"],.assistant-message,.tutor-message,.message.assistant,.message.tutor');
+    if(belongsToReply(n.nodeValue,answers)||(assistant&&/\*\*[^*\n]+\*\*|\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\]|\$\$[\s\S]+?\$\$/.test(n.nodeValue)))matched.push(n);
   }
   for(const n of matched){
     if(!n.isConnected)continue;
@@ -206,7 +207,8 @@ export function installFormatting(win){
     return response;
   };
   win.addEventListener('veritas:reply',event=>{const answer=event.detail?.answer;if(typeof answer==='string'){answers.add(answer);while(answers.size>60)answers.delete(answers.values().next().value);schedule();}});
-  new win.MutationObserver(records=>{if(answers.size&&records.some(r=>r.addedNodes.length||r.type==='characterData'))schedule();})
+  new win.MutationObserver(records=>{if(records.some(r=>r.addedNodes.length||r.type==='characterData'))schedule();})
     .observe(win.document.documentElement,{childList:true,subtree:true,characterData:true});
+  schedule();
 }
 if(typeof window!=='undefined'&&window.document)installFormatting(window);
