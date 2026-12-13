@@ -2,6 +2,7 @@ import { renderAnswer } from '/_tutor/format.mjs';
 import { bindSplitter, normalizeLayout, sourceUrl, installDictation, stopDictation, isDictating, referencedPage } from './learn-ui.mjs';
 import { pageKey, materialPages, reconcileNotebook, studyPages, unplannedIds, applyPlanUpdate, finishPage, planWindow } from './learn-progress.mjs';
 import { createPdfViewer } from './learn-pdf.mjs';
+import { detectIntent, navigationAction, buildMemory, recordSignal, isLessonIntent } from './learn-intent.mjs';
 
 (() => {
   const $ = (selector) => document.querySelector(selector);
@@ -330,7 +331,12 @@ import { createPdfViewer } from './learn-pdf.mjs';
     if (open) renderNotesPane();
   }
 
+  function renderDiagnostics(){
+    const d=active?.lastDiagnostics;$('#aiDiagnostics').textContent=d?JSON.stringify(d,null,2):'No AI requests yet.';
+    const signals=Object.values(active?.learningSignals||{});$('#learningAnalytics').textContent='Confirmed pages: '+signals.filter(s=>s.confirmed).length+' · Re-explanations: '+signals.reduce((n,s)=>n+(s.reexplanations||0),0);
+  }
   function renderProgress() {
+    renderDiagnostics();
     $('#overallProgress').textContent=progress(active)+'%';
     $('#progressFill').style.width=progress(active)+'%';
     $('#progressFill').parentElement.setAttribute('role','progressbar');
@@ -636,19 +642,11 @@ import { createPdfViewer } from './learn-pdf.mjs';
     if (!button||!active||pending.has(active.id+'/main')) return;
     const { action } = button.dataset;
     if(!['next','again','stop'].includes(action))return;
-    if (action !== 'again') {
-      const page=currentPage(active);
-      if(page?.materialId==='sample'){active.sampleDone=true;active.theoryDone=active.topics;}
-      else finishPage(active,page,filesFor(active),Boolean(page?.unreadable));
+    if(action==='stop'){
+      finishPage(active,currentPage(active),filesFor(active),true);save();renderProgress();renderMainIntro();followLesson();return;
     }
-    active.checkpoint = action;
-    renderProgress();
-    save();
-    followRevision++;inspectedSource=null;
-    renderMainIntro();followLesson();
-    if (action === 'stop') return;
-    if (action === 'next' && !currentPage(active)) return;
-    sendMessage('main', action === 'again' ? 'Explain this page again more clearly and in detail.' : 'Teach the next page in my notes.');
+    sendMessage('main',action==='again'?'Explain again':'Next');
+
   });
 
   for (const [target, pane] of Object.entries(panes)) {
@@ -674,10 +672,20 @@ import { createPdfViewer } from './learn-pdf.mjs';
       const value = instruction ?? pane.input.value.trim();
       const requestId = `${book.id}/${target}`;
       if (!value || pending.has(requestId)) return;
+      const intent=detectIntent(value);
+      if(target==='main'&&isLessonIntent(intent)&&!materialCache.has(book.id)){await loadMaterials(book);if(active!==book||pending.has(requestId))return;}
+      if(target==='main'&&isLessonIntent(intent)&&!book.planSaved){appendMessage(book,target,{kind:'notice',text:'Upload materials first, or wait for the automatic study plan to finish.'});return;}
+      if(target==='main'&&intent==='again')recordSignal(book,currentPage(book),'again');
+      if(target==='main'&&navigationAction(intent,book,currentPage(book))==='advance'){
+        const page=currentPage(book);recordSignal(book,page,'confirmed');
+        if(page?.materialId==='sample'){book.sampleDone=true;book.theoryDone=book.topics;}else finishPage(book,page,filesFor(book),false);
+        save();renderProgress();renderMainIntro();followLesson();
+      }
+      if(target==='main'&&isLessonIntent(intent)&&!currentPage(book)){appendMessage(book,target,{kind:'notice',text:'All assigned pages are complete. Add material or ask for a review.'});return;}
       const revision=++followRevision;
       const explicitPage=referencedPage(value,filesFor(book),inspectedSource||currentPage(book));
       if(explicitPage)inspectSource(explicitPage);
-      else if(target==='main'&&instruction)followLesson();
+      else if(target==='main'&&(instruction||isLessonIntent(intent)))followLesson();
       const mode = target === 'main' ? 'material' : book.mode ?? 'material';
       const history = (book.messages?.[target] ?? [])
         .filter((message) => ['learner', 'tutor'].includes(message.kind) && message.mode === mode)
@@ -700,9 +708,10 @@ import { createPdfViewer } from './learn-pdf.mjs';
         const response = await fetch('./api/chat', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ notebookId: book.id, target, mode, language: book.language ?? 'en', pace: 'deep', message: value, history, ...windowedPlan, currentPage: lessonPage, referencedPage:explicitPage, completedSources }),
+          body: JSON.stringify({ notebookId: book.id, target, mode, language: book.language ?? 'en', pace: 'deep', message: value, history, ...windowedPlan, currentPage: lessonPage, referencedPage:explicitPage, completedSources, intent, memory:buildMemory(book,value), recentQuestions:history.filter(t=>t.role==='learner').slice(-4).map(t=>t.text) }),
         });
         const data = await response.json();
+        if(data.diagnostics){book.lastDiagnostics=data.diagnostics;save();if(active===book)renderDiagnostics();}
       if (!response.ok || typeof data.answer !== 'string') {
           reply = { text: data.error ?? 'The tutor could not answer. Try again.', kind: 'notice' };
         } else {

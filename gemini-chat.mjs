@@ -1,3 +1,5 @@
+import { providers, generate } from './ai-providers.mjs';
+import { detectIntent, isLessonIntent, contextualQuery, intentPrompt } from './dist/learn-intent.mjs';
 import { getMaterials, getVisualBytes } from './materials.mjs';
 import { buildPassages, retrieve } from './retrieval.mjs';
 import { selectModel, thinkingConfig, validReply, findCitation, groundedReply, teachingUpgrade, paceProfile } from './tutor-intelligence.mjs';
@@ -93,7 +95,11 @@ export async function handleChat(request, response, port) {
   const passages = buildPassages(uploaded);
   if (data.notebookId === 'calculus' && !passages.length) passages.push(source);
   const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) return send(response, 503, { error: 'Gemini needs a server key in .env.local.' });
+  const started=Date.now(), intent=detectIntent(data.message), forced=main&&isLessonIntent(intent);
+  const diagnostics={intent,attempts:[],sources:[],validation:'pending'};
+  const respond=(status,payload)=>send(response,status,{...payload,diagnostics:{...diagnostics,elapsedMs:Date.now()-started}});
+  if(forced&&!lessonPage)return respond(200,{answer:'No assigned current page. Upload material or review your completed course.'});
+  if(intent==='conversation')return respond(200,{answer:/thank/i.test(data.message)?'You’re welcome.':'Hello. What would you like to study?'});
   if (inFlight >= 3) return send(response, 429, { error: 'The tutor is busy. Try again in a moment.' });
 
   const language = data.language === 'hi' ? 'Hindi' : 'English';
@@ -111,111 +117,91 @@ For a specific course question, answer in depth using relevant NOTEBOOK_SOURCE i
     ? data.recentQuestions.filter((value) => typeof value === 'string').slice(-4).map((value) => value.slice(0, 600))
     : [];
   const model = selectModel(main, pace);
+  const candidates=providers(process.env,model);
+  if(!candidates.length)return respond(503,{error:'Configure a supported AI provider in .env.local.'});
   inFlight++;
   try {
     const context = [current?.title, current?.description, ...history.slice(-4).map(turn=>turn.text), ...recentQuestions].filter(Boolean).join('\n').slice(-5000);
     const embeddingModel = process.env.GEMINI_EMBEDDING_MODEL?.trim() || 'gemini-embedding-001';
     // Split compound questions and retain prior learner questions for follow-ups.
     const extraQueries = [...data.message.split(/[?;]|\b(?:and also|as well as)\b/i).map(q=>q.trim()).filter(q=>q.length>12 && q!==data.message.trim()), ...recentQuestions.slice(-1)].slice(0,4);
-    const ranked = outside ? [] : await retrieve(passages, {question:data.message, context, currentSource:current?.source, extraQueries, apiKey, embeddingModel, limit:profile.retrievalLimit});
+    const query=contextualQuery(data.message,history,current?.title);
+    const ranked = outside||forced ? [] : await retrieve(passages, {question:query, context, currentSource:current?.source, extraQueries, apiKey, embeddingModel, limit:profile.retrievalLimit});
     const selected = lessonPage ? [lessonPage, ...ranked.filter(p=>p.materialId!==lessonPage.materialId || p.page!==lessonPage.page)].slice(0,profile.retrievalLimit) : ranked;
     const evidencePages=referencePage&&!outside?[referencePage,...selected.filter(p=>p.materialId!==referencePage.materialId||p.page!==referencePage.page)]:selected;
     const material = evidencePages.length ? evidencePages : null;
+    diagnostics.sources=(material||[]).map(p=>p.label).filter((v,i,a)=>a.indexOf(v)===i);
+    diagnostics.retrieval=forced?'direct-page':outside?'general':'hybrid';
 
-    const visualBytes = lessonPage?.visualStored && ['pdf', 'png', 'jpg', 'jpeg', 'webp'].includes(lessonPage.type)
+    const visualBytes = forced&&lessonPage?.visualStored && ['pdf', 'png', 'jpg', 'jpeg', 'webp'].includes(lessonPage.type)
       ? await getVisualBytes(data.notebookId, lessonPage.materialId) : null;
     const visualMime = lessonPage?.type === 'pdf' ? 'application/pdf'
       : lessonPage?.type === 'png' ? 'image/png'
       : lessonPage?.type === 'webp' ? 'image/webp' : 'image/jpeg';
-    const requestParts = [{ text: JSON.stringify({ NOTEBOOK_SOURCE: material, CURRENT_PAGE: lessonPage, REFERENCED_PAGE: referencePage, requestedPdfPage: lessonPage?.page, pace, savedPlan: plan, currentTopic: current, previousTopic: plan[index - 1]?.title, history, earlierLearnerQuestions: recentQuestions, ALREADY_STUDIED_SOURCES: studiedSources, question: data.message.trim() }) }];
+    const requestParts = [{ text: JSON.stringify({ NOTEBOOK_SOURCE: material, CURRENT_PAGE: lessonPage, REFERENCED_PAGE: referencePage, requestedPdfPage: lessonPage?.page, pace, savedPlan: plan, currentTopic: current, previousTopic: plan[index - 1]?.title, history, earlierLearnerQuestions: recentQuestions, ALREADY_STUDIED_SOURCES: studiedSources, question: data.message.trim(), resolvedIntent:intent, LEARNING_MEMORY:JSON.stringify(data.memory||{}).slice(0,16000) }) }];
     if (visualBytes) requestParts.push({ inlineData: { mimeType: visualMime, data: visualBytes.toString('base64') } });
     const requestOptions = {
       method: 'POST',
       redirect: 'error',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: `${instructions}\n${teachingUpgrade}\nACTIVE LEARNING MODE (${profile.label}): ${profile.instruction}\nThe active mode controls depth, pacing and example complexity, not source accuracy. Reply in ${language}. Follow the numbered-heading, bullet, bold and LaTeX formatting rules above in both answer and addedExplanation.` }] },
+        systemInstruction: { parts: [{ text: `${instructions}\nTASK: ${intentPrompt(intent)} ${forced?'The application has resolved navigation: return kind lesson for CURRENT_PAGE. Never return conversation or setup for this valid lesson request.':''}\n${teachingUpgrade}\nACTIVE LEARNING MODE (${profile.label}): ${profile.instruction}\nThe active mode controls depth, pacing and example complexity, not source accuracy. Reply in ${language}. Follow the numbered-heading, bullet, bold and LaTeX formatting rules above in both answer and addedExplanation.` }] },
         contents: [{ role: 'user', parts: requestParts }],
         generationConfig: { responseMimeType: 'application/json', responseJsonSchema, maxOutputTokens: profile.maxTokens, ...thinkingConfig(model, pace) },
       }),
     };
-    let result;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      result = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-        ...requestOptions,
-        signal: AbortSignal.timeout(55_000),
-      });
-      if (![502, 503, 504].includes(result.status) || attempt === 2) break;
-      await result.body?.cancel();
-      await new Promise((resolve) => setTimeout(resolve, 750 * (attempt + 1)));
-    }
-    if (result.status === 429) return send(response, 429, { error: 'Gemini quota is currently exhausted. Try again later.' });
-    if ([502, 503, 504].includes(result.status)) return send(response, 503, { error: 'Gemini is temporarily unavailable. Your message is saved. Please try again in a moment.' });
-    if ([401, 403].includes(result.status)) return send(response, 503, { error: 'Google rejected the Gemini credentials or project access. Check the key in Google AI Studio.' });
-    if (result.status === 404) return send(response, 503, { error: 'Gemini could not find the configured model. Check GEMINI_TEXT_MODEL.' });
-    if (!result.ok) return send(response, 502, { error: `Gemini returned HTTP ${result.status}. Please try again.` });
-    const body = await result.json();
-    const output = body.candidates?.[0]?.content?.parts?.filter((part) => !part.thought).map((part) => part.text ?? '').join('');
-    let materialForCitation=material;
-    let reply;
-    try { reply=JSON.parse(output ?? ''); } catch { reply=null; }
-    const grounded=groundedReply(reply,material,lessonPage,visualBytes);
-    const checkMode=process.env.GEMINI_VERIFY_MODE?.trim() || 'balanced';
-    const wantsAudit=checkMode!=='off' && (checkMode==='always' || pace==='deep' || (checkMode==='balanced' && profile.routineReview));
-    const needsAudit=!validReply(reply) || (!outside && !grounded) || (!outside && reply?.kind==='unsupported' && passages.length>0) || (wantsAudit && ['lesson','answer'].includes(reply?.kind));
-    if(needsAudit) {
-      // One bounded second pass. It receives the original evidence, not just the draft.
-      // For unsupported/uncited answers, expand retrieval with the topic and follow-up history.
-      let reviewMaterial=material;
-      if(!outside && (!grounded || reply?.kind==='unsupported') && passages.length) {
-        const retry=await retrieve(passages,{question:[data.message,current?.title].filter(Boolean).join(' '),context,extraQueries:[...extraQueries,current?.description||''].filter(Boolean),apiKey,embeddingModel,limit:14});
-        const union=[...(material||[]),...retry];
-        const seen=new Set();
-        reviewMaterial=union.filter(p=>{const key=p.id||[p.materialId,p.page,p.label,p.text].join(':');if(seen.has(key))return false;seen.add(key);return true;}).slice(0,16);
-      }
-      try {
-        const revision=JSON.parse(requestOptions.body);
-        const original=JSON.parse(revision.contents[0].parts[0].text);
-        revision.contents[0].parts[0].text=JSON.stringify({...original,NOTEBOOK_SOURCE:reviewMaterial});
-        revision.contents[0].parts.push({text:JSON.stringify({task:'Review and repair the draft, then return a complete replacement using the same response schema. Independently compare the draft with every meaningful CURRENT_PAGE element for lessons; for answers check every subquestion, evidence, correctness of calculations, examples, and logical gaps. Fix missing content, hallucinations, vague explanations and inaccurate citations. Preserve valid material, distinguish added background, and do not invent content. Keep numbered concept headings, readable bullets, bold key terms, and proper LaTeX fractions, subscripts and superscripts. If the draft is already correct, retain it. If genuinely unsupported, return unsupported. Never use word count alone as a quality measure. Preserve the ACTIVE LEARNING MODE: do not expand Quick into Deep or remove Beginner prerequisites.',draft:validReply(reply)?reply:null})});
-        const auditModel=process.env.GEMINI_VERIFY_MODEL?.trim() || model;
-        delete revision.generationConfig.thinkingConfig;
-        Object.assign(revision.generationConfig,thinkingConfig(auditModel,pace));
-        const audited=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(auditModel)+':generateContent',{
-          ...requestOptions,body:JSON.stringify(revision),signal:AbortSignal.timeout(35_000)
-        });
-        if(audited.ok){
-          const auditBody=await audited.json();
-          const raw=auditBody.candidates?.[0]?.content?.parts?.filter(p=>!p.thought).map(p=>p.text||'').join('');
-          const repaired=JSON.parse(raw||'');
-          if(validReply(repaired) && (outside || groundedReply(repaired,reviewMaterial,lessonPage,visualBytes)) &&
-             (!validReply(reply) || !grounded || repaired.kind===reply.kind || (!outside && ['lesson','answer'].includes(reply.kind) && repaired.kind==='unsupported') || (reply.kind==='unsupported' && ['answer','lesson','unsupported'].includes(repaired.kind)))){
-            reply=repaired;
-            materialForCitation=reviewMaterial;
-          }
+    let reply=null,materialForCitation=material,lastError=null;
+    const base=JSON.parse(requestOptions.body);
+    const acceptable=(r,p)=>validReply(r)&&(!forced||r.kind==='lesson')&&(outside||groundedReply(r,material,lessonPage,p.name==='gemini'?visualBytes:null))&&r.kind!=='unsupported'&&(!forced||r.kind==='lesson');
+    for(const provider of candidates.slice(0,4)){
+      let draft=null;
+      try{
+        const payload=structuredClone(base);
+        delete payload.generationConfig.thinkingConfig;
+        if(provider.name==='gemini')Object.assign(payload.generationConfig,thinkingConfig(provider.model,pace));
+        const first=await generate(provider,payload);
+        draft=first.reply;
+        diagnostics.attempts.push({provider:provider.name,model:provider.model,status:200,tokens:first.tokens});
+        const valid=acceptable(draft,provider);
+        if(!valid||((process.env.GEMINI_VERIFY_MODE||'balanced')!=='off'&&['lesson','answer'].includes(draft?.kind))){
+          const audit=structuredClone(payload);
+          audit.contents[0].parts.push({text:JSON.stringify({task:'Independently check actual learner intent, exact source coverage, equations, missing subquestions, and citation validity. Repair the draft completely. Do not change the requested page. Return required JSON. Do not invent evidence.',draft})});
+          const reviewer=provider.name==='gemini'&&process.env.GEMINI_VERIFY_MODEL?.trim()?{...provider,model:process.env.GEMINI_VERIFY_MODEL.trim()}:provider;
+          try{
+            const repaired=await generate(reviewer,audit,{timeout:35000});
+            diagnostics.attempts.push({provider:reviewer.name,model:reviewer.model,stage:'review',status:200,tokens:repaired.tokens});
+            if(acceptable(repaired.reply,provider))draft=repaired.reply;
+          }catch(e){diagnostics.attempts.push({provider:reviewer.name,stage:'review',status:e.status||'error'});}
         }
-      } catch { /* A failed optional review never destroys an otherwise valid draft. */ }
+        if(acceptable(draft,provider)){
+          reply=draft;diagnostics.provider=provider.name;diagnostics.model=provider.model;diagnostics.validation='schema-and-source-checked';break;
+        }
+        diagnostics.attempts.push({provider:provider.name,status:'validation-failed'});
+      }catch(e){lastError=e;diagnostics.attempts.push({provider:provider.name,model:provider.model,status:e.status||'network-or-timeout'});}
     }
-    if(!validReply(reply)) throw new Error('Invalid response');
+    if(!reply){
+      diagnostics.validation='failed';
+      return respond(lastError?.status===429?429:502,{error:lastError?.status===429?'AI quota exhausted. Your current page is preserved. Retry later.':'No configured model produced a usable source-grounded reply. Your current page is preserved. See AI diagnostics.'});
+    }
     const quote=reply.quote.trim();
     const cited=findCitation(reply,materialForCitation,lessonPage);
     const answer = [reply.answer.trim(), reply.addedExplanation?.trim() ? `## Added explanation\n${reply.addedExplanation.trim()}` : ''].filter(Boolean).join('\n\n');
-    if (outside) return send(response, 200, { answer, outside: true });
-    if (['conversation', 'setup'].includes(reply.kind) && !quote) return send(response, 200, { answer });
+    if (outside) return respond(200, { answer, outside: true });
+    if (['conversation', 'setup'].includes(reply.kind) && !quote) return respond(200, { answer });
     const visualPage = reply.kind === 'lesson' ? lessonPage : cited;
     const visual = visualPage?.visualStored && ['pdf', 'png', 'jpg', 'jpeg', 'webp'].includes(visualPage.type)
       ? { materialId: visualPage.materialId, page: visualPage.page, type: visualPage.type, label: visualPage.label } : null;
     if (['lesson', 'answer'].includes(reply.kind) && cited && (reply.kind !== 'lesson' || (lessonPage && cited === lessonPage))) {
-      return send(response, 200, { answer, evidence: { label: cited.label, quote }, lesson: reply.kind === 'lesson', visual });
+      return respond(200, { answer, evidence: { label: cited.label, quote }, lesson: reply.kind === 'lesson', visual });
     }
     if (reply.kind === 'lesson' && lessonPage && !lessonPage.text.trim() && visualBytes && !quote) {
-      return send(response, 200, { answer, evidence: { label: lessonPage.label, quote: '' }, lesson: true, visual });
+      return respond(200, { answer, evidence: { label: lessonPage.label, quote: '' }, lesson: true, visual });
     }
-    return send(response, 200, { answer: data.language === 'hi'
+    return respond(200, { answer: data.language === 'hi'
       ? 'मुझे आपकी नोट्स में इसका पर्याप्त आधार नहीं मिला। बाहर की जानकारी के लिए साइड ट्यूटर का उपयोग करें।'
       : 'I couldn’t find enough support for that in your notes. You can add a relevant source or use Beyond my material in the side tutor.' });
   } catch (error) {
-    return send(response, 502, { error: error.name === 'TimeoutError'
+    return respond(502, { error: error.name === 'TimeoutError'
       ? 'Gemini took too long to prepare this lesson. Please try again.'
       : 'Gemini did not return a usable reply. Try again in a moment.' });
   } finally {

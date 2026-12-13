@@ -18,3 +18,4 @@ dist/*
 *.log
 *.tsbuildinfo
 .vercel/
+!dist/learn-intent.mjs
