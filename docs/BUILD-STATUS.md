@@ -1,4 +1,6 @@
-# Build status
+# Build status — historical initial prototype snapshot
+
+> Historical record: this describes an early development slice, not the current submission. For current architecture and implementation status, read [README](../README.md) and [FEATURE-STATUS](FEATURE-STATUS.md).
 
 Date: 13 December 2026
 
