@@ -19,3 +19,5 @@ dist/*
 *.tsbuildinfo
 .vercel/
 !dist/learn-intent.mjs
+
+!dist/learn-assessment.mjs

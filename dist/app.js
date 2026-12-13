@@ -1,3 +1,4 @@
+import { topicKey, topicStats, weakTopics, recordAssessment, practiceStats } from './learn-assessment.mjs';
 import { renderAnswer } from '/_tutor/format.mjs';
 import { bindSplitter, normalizeLayout, sourceUrl, installDictation, stopDictation, isDictating, referencedPage } from './learn-ui.mjs';
 import { pageKey, materialPages, reconcileNotebook, studyPages, unplannedIds, applyPlanUpdate, finishPage, planWindow } from './learn-progress.mjs';
@@ -337,6 +338,7 @@ import { detectIntent, navigationAction, buildMemory, recordSignal, isLessonInte
   }
   function renderProgress() {
     renderDiagnostics();
+    if(active.plan){const s=practiceStats(active);active.practiceDone=s.done;active.mastery=s.mastery;}
     $('#overallProgress').textContent=progress(active)+'%';
     $('#progressFill').style.width=progress(active)+'%';
     $('#progressFill').parentElement.setAttribute('role','progressbar');
@@ -502,6 +504,86 @@ import { detectIntent, navigationAction, buildMemory, recordSignal, isLessonInte
   $('#notesPaneButton').onclick = () => setNotesPane($('#notesPane').hidden);
   $('#closeNotesPane').onclick = () => setNotesPane(false);
   $('#addNotesFromPane').onclick = () => $('#materialsButton').click();
+  $('#pasteNotesButton').onclick=async()=>{
+    const book=active,content=$('#pasteNotes').value.trim();if(!book||!content||uploading.has(book.id))return;
+    const button=$('#pasteNotesButton');button.disabled=true;uploading.add(book.id);
+    try{
+      const r=await fetch('./api/notebooks/'+encodeURIComponent(book.id)+'/materials',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:($('#pasteTitle').value.trim()||'Pasted notes').slice(0,160),type:'txt',content})});
+      const d=await r.json();if(!r.ok)throw Error(d.error);
+      $('#pasteNotes').value='';$('#pasteTitle').value='';$('#uploadStatus').textContent='Notes saved. Generating study plan…';
+      uploading.delete(book.id);await loadMaterials(book);
+    }catch(e){$('#uploadStatus').textContent=e.message;}finally{uploading.delete(book.id);button.disabled=false;}
+  };
+  let assessmentBook=null,assessmentQuestion=null,assessmentBusy=false,weakMode=false;
+  const assessmentTypes=['why','what-if','own-words','spot-the-mistake'];
+  function eligibleTopics(book){return (book.plan?.topics||[]).filter(t=>filesFor(book).some(f=>f.id===t.sourceMaterialId&&(f.pageNumbers||[]).includes(t.sourcePage)));}
+  function refreshAssessment(){
+    const book=assessmentBook;if(!book)return;
+    const topics=eligibleTopics(book),select=$('#assessmentTopic'),selected=select.value;
+    select.replaceChildren();
+    for(const t of topics){const opt=element('option','',t.title);opt.value=topicKey(t);select.append(opt);}
+    if(topics.some(t=>topicKey(t)===selected))select.value=selected;
+    const list=$('#weakTopicsList');list.replaceChildren();
+    const weak=weakTopics(book,topics);
+    $('#weakCount').textContent=weak.length+' weak topic(s) · '+topics.filter(t=>topicStats(book,t).attempts===0).length+' unassessed';
+    for(const t of topics){
+      const s=topicStats(book,t),row=element('div','assessment-topic-row'),button=element('button','secondary-button',t.title);
+      button.type='button';button.disabled=assessmentBusy;button.onclick=()=>{select.value=topicKey(t);weakMode=false;generateQuestion();};
+      row.append(button,element('span','',s.score===null?'Not assessed':s.score+'% · '+s.attempts+' attempt(s)'+(s.score<70?' · Weak':'')));list.append(row);
+    }
+    if(!topics.length)list.append(element('p','','Upload readable material and generate a study plan first.'));
+    $('#practiceWeak').disabled=assessmentBusy||!weak.length;$('#newQuestion').disabled=assessmentBusy||!topics.length;
+    $('#markAnswer').disabled=assessmentBusy||!assessmentQuestion||assessmentQuestion.marked;
+    select.disabled=assessmentBusy;$('#assessmentLanguage').disabled=assessmentBusy||Boolean(assessmentQuestion&&!assessmentQuestion.marked);
+  }
+  async function assessmentRequest(body){
+    const r=await fetch('./api/assessment',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+    const d=await r.json();if(!r.ok)throw Error(d.error||'Assessment failed.');return d;
+  }
+  async function generateQuestion(){
+    if(assessmentBusy||!assessmentBook)return;
+    const book=assessmentBook,topics=eligibleTopics(book);
+    if(weakMode){const weak=weakTopics(book,topics);if(!weak.length){weakMode=false;$('#assessmentStatus').textContent='No assessed weak topics remain. Practise any topic to continue.';refreshAssessment();return;}$('#assessmentTopic').value=topicKey(weak[0].topic);}
+    const t=topics.find(t=>topicKey(t)===$('#assessmentTopic').value);if(!t)return;
+    if(assessmentQuestion&&!assessmentQuestion.marked&&$('#assessmentAnswer').value.trim()&&!confirm('Replace this unanswered question and draft?'))return;
+    const language=$('#assessmentLanguage').value;
+    assessmentBusy=true;refreshAssessment();$('#assessmentStatus').textContent='Generating a source-grounded reasoning question…';
+    try{
+      const attempts=topicStats(book,t).attempts;
+      const type=assessmentTypes[attempts%assessmentTypes.length];
+      const data=await assessmentRequest({action:'question',notebookId:book.id,materialId:t.sourceMaterialId,page:t.sourcePage,topic:t.title,type,language,avoid:(book.assessments||[]).filter(a=>a.topicKey===topicKey(t)).slice(-5).map(a=>a.question)});
+      assessmentQuestion={...data,topic:t,language};$('#assessmentQuestion').textContent=data.question;$('#assessmentQuestionSource').textContent=data.type+' · '+data.evidence.label;
+      $('#assessmentAnswer').value='';$('#assessmentFeedback').replaceChildren();$('#assessmentWork').hidden=false;
+      $('#assessmentStatus').textContent='Answer in your own words.';$('#assessmentAnswer').focus();
+    }catch(e){$('#assessmentStatus').textContent=e.message;}finally{assessmentBusy=false;refreshAssessment();}
+  }
+  function openAssessment(){
+    if(!active||assessmentBusy)return;
+    assessmentBook=active;assessmentQuestion=null;weakMode=false;$('#assessmentLanguage').value=active.language||'en';$('#assessmentWork').hidden=true;$('#assessmentStatus').textContent='Choose a topic or practise your weak topics.';$('#assessmentFeedback').replaceChildren();
+    $('#assessmentDialog').showModal();refreshAssessment();
+    if(!materialCache.has(active.id))loadMaterials(active).then(refreshAssessment).catch(e=>{$('#assessmentStatus').textContent=e.message;});
+  }
+  $('#assessmentButton').onclick=openAssessment;
+  $('#newQuestion').onclick=()=>generateQuestion();
+  $('#assessmentTopic').onchange=()=>{weakMode=false;};
+  $('#practiceWeak').onclick=()=>{weakMode=true;generateQuestion();};
+  $('#markAnswer').onclick=async()=>{
+    const q=assessmentQuestion,book=assessmentBook,answer=$('#assessmentAnswer').value.trim();if(!q||q.marked||assessmentBusy||!answer)return;
+    assessmentBusy=true;refreshAssessment();$('#assessmentStatus').textContent='Marking your reasoning…';
+    try{
+      const result=await assessmentRequest({action:'mark',notebookId:book.id,id:q.id,language:q.language,answer});
+      q.marked=true;recordAssessment(book,q.topic,result,q.question,answer);const s=practiceStats(book);book.practiceDone=s.done;book.mastery=s.mastery;save();
+      const feedback=$('#assessmentFeedback');feedback.replaceChildren();
+      const hi=q.language==='hi';feedback.append(element('h3','',result.score+' / 100'),element('strong','',hi?'क्या सही था':'What was right'),element('p','',result.right),element('strong','',hi?'क्या छूट गया':'What was missing'),element('p','',result.missing));
+      for(const c of result.criteria)feedback.append(element('p','',c.points+'/2 · '+c.criterion+' — '+c.feedback));
+      feedback.append(element('strong','',result.evidence.label),element('blockquote','','“'+result.evidence.quote+'”'));
+      const view=element('button','secondary-button',hi?'स्रोत देखें':'View source page');view.onclick=()=>{if(active===book&&inspectSource(result.evidence,{reopen:true}))$('#assessmentDialog').close();};if(filesFor(book).find(f=>f.id===result.evidence.materialId)?.visualStored)feedback.append(view);
+      $('#assessmentStatus').textContent=hi?'मूल्यांकन पूरा हुआ।':'Marked. Weak topics and progress updated.';
+      if(active===book)renderProgress();
+    }catch(e){$('#assessmentStatus').textContent=e.message;}finally{assessmentBusy=false;refreshAssessment();}
+  };
+  $('#assessmentDialog').addEventListener('cancel',e=>{if(assessmentBusy)e.preventDefault();});
+  $('#assessmentClose').onclick=()=>{if(!assessmentBusy)$('#assessmentDialog').close();};
   $('#importWebsite').onclick = async () => {
     const address = $('#websiteUrl').value.trim(); if (!address||!active) return;
     const book=active;

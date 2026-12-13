@@ -1,3 +1,4 @@
+import { handleAssessment } from './assessment.mjs';
 import { hosted, withSession } from './deployment.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -26,6 +27,7 @@ const server = createServer(async (request, response) => {
     if(requestPath.startsWith('/api/'))return await withSession(request,response,port,async()=>{
       if(requestPath==='/api/chat')return handleChat(request,response,port);
       if(requestPath==='/api/plan')return handlePlan(request,response,port);
+      if(requestPath==='/api/assessment')return handleAssessment(request,response,port);
       if(requestPath.startsWith('/api/notebooks/'))return handleMaterials(request,response,port,requestPath);
       response.writeHead(404);response.end('Not found');
     });
