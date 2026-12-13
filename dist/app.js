@@ -40,13 +40,13 @@ import { createPdfViewer } from './learn-pdf.mjs';
   const themeKey = 'veritas-tutor-theme';
   function applyTheme(theme) {
     document.documentElement.dataset.theme = theme;
-    $('meta[name="theme-color"]').content = theme === 'dark' ? '#142b3d' : '#17364c';
+    $('meta[name="theme-color"]').content = theme === 'dark' ? '#15171e' : '#f7f8fa';
     const button = $('#themeButton');
     button.textContent = theme === 'dark' ? '☀' : '☾';
     button.title = theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
     button.setAttribute('aria-label', button.title);
   }
-  applyTheme(read(themeKey, 'dark') === 'light' ? 'light' : 'dark');
+  applyTheme(read(themeKey, 'light') === 'dark' ? 'dark' : 'light');
   $('#themeButton').onclick = () => {
     const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     localStorage.setItem(themeKey, JSON.stringify(theme));
@@ -179,33 +179,57 @@ import { createPdfViewer } from './learn-pdf.mjs';
     }
   }
 
-  function renderLibrary() {
-    const grid = $('#notebookGrid');
+  function element(tag,className,content){
+    const el=document.createElement(tag);
+    if(className)el.className=className;
+    if(content!==undefined)el.textContent=content;
+    return el;
+  }
+  function renderLibrary(){
+    const grid=$('#notebookGrid'),query=$('#librarySearch').value.trim().toLowerCase();
     grid.replaceChildren();
-    for (const book of notebooks) {
-      const card = document.createElement('button');
-      card.className = 'notebook-card';
-      const title = document.createElement('strong');
-      title.textContent = book.title;
-      const details = document.createElement('small');
-      details.textContent = `${book.topics} ${book.topics === 1 ? 'topic' : 'topics'} · ${progress(book) === 100 ? 'Completed' : book.status} · ${progress(book)}%`;
-      const track = document.createElement('span');
-      track.className = 'progress-track';
-      track.setAttribute('aria-hidden', 'true');
-      const fill = document.createElement('span');
-      fill.className = 'progress-fill';
-      fill.style.display = 'block';
-      fill.style.width = `${progress(book)}%`;
-      track.append(fill);
-      card.append(title, details, track);
-      card.onclick = () => navigate(book.id);
-      grid.append(card);
+    $('#notebookCount').textContent=notebooks.length+' '+(notebooks.length===1?'notebook':'notebooks')+' in your workspace';
+    const shown=notebooks.filter(book=>String(book.title).toLowerCase().includes(query));
+    for(const book of shown){
+      const card=element('button','notebook-card');
+      const pct=progress(book);
+      const top=element('div','notebook-card-top');
+      const icon=element('span','notebook-icon');
+      icon.setAttribute('aria-hidden','true');
+      const status=element('span','notebook-status',pct===100?'Complete':book.planSaved?'In progress':book.status||'Draft');
+      status.dataset.state=pct===100?'complete':book.planSaved?'active':'draft';
+      top.append(icon,status);
+      const title=element('strong','notebook-title',book.title);
+      const details=element('small','notebook-detail',book.totalPages?book.totalPages+' pages · '+(book.topics||0)+' topics':(book.topics||0)+' topics');
+      const footer=element('div','notebook-card-footer');
+      footer.append(element('span','',pct+'% complete'),element('span','card-open','Open →'));
+      const track=element('span','progress-track');track.setAttribute('aria-hidden','true');
+      const fill=element('span','progress-fill');fill.style.display='block';fill.style.width=pct+'%';track.append(fill);
+      card.append(top,title,details,track,footer);
+      card.onclick=()=>navigate(book.id);grid.append(card);
     }
-    if (!notebooks.length) {
-      const empty = document.createElement('p');
-      empty.textContent = 'No notebooks yet. Create one to add your study material.';
+    if(!shown.length){
+      const empty=element('div','library-empty');
+      empty.append(element('strong','',query?'No matching notebooks':'Create your first notebook'),element('p','',query?'Try a different search.':'Add your notes or lecture slides to begin.'));
+      if(!query){const b=element('button','primary-button','New notebook');b.onclick=()=>$('#newNotebook').click();empty.append(b);}
       grid.append(empty);
     }
+  }
+  $('#librarySearch').addEventListener('input',renderLibrary);
+
+  function renderEmptyChat(target){
+    const box=element('div',target==='main'?'chat-empty main-empty':'chat-empty side-empty');
+    const badge=element('span','empty-icon');badge.setAttribute('aria-hidden','true');
+    box.append(badge);
+    if(target==='main'){
+      box.append(element('h3','','Ready when you are.'),element('p','','Study your material step by step, with explanations, equations and source references.'));
+      const button=element('button','primary-button',active?.planSaved?'Start studying':'Add study material');
+      button.type='button';button.onclick=()=>active?.planSaved?sendMessage('main','Teach the current page in my notes.'):$('#materialsButton').click();
+      box.append(button);
+    }else{
+      box.append(element('h3','','Follow your curiosity.'),element('p','','Ask why a formula works, compare ideas, or explore an example without interrupting the main lesson.'));
+    }
+    panes[target].log.append(box);
   }
 
   async function loadMaterials(book, {autoPlan=true}={}) {
@@ -227,7 +251,9 @@ import { createPdfViewer } from './learn-pdf.mjs';
     $('#sourceActions').hidden = true;
     syncPlanButtons();
     log.replaceChildren();
-    (active.messages?.main || []).forEach((message) => showMessage('main', message));
+    const messages=active.messages?.main||[];
+    if(!messages.length)renderEmptyChat('main');
+    messages.forEach(message=>showMessage('main',message));
     log.scrollTop = oldScroll;
     updatePending('main');
     renderLessonControls();
@@ -297,6 +323,11 @@ import { createPdfViewer } from './learn-pdf.mjs';
   function renderProgress() {
     $('#overallProgress').textContent=progress(active)+'%';
     $('#progressFill').style.width=progress(active)+'%';
+    $('#progressFill').parentElement.setAttribute('role','progressbar');
+    $('#progressFill').parentElement.setAttribute('aria-label','Course progress');
+    $('#progressFill').parentElement.setAttribute('aria-valuemin','0');
+    $('#progressFill').parentElement.setAttribute('aria-valuemax','100');
+    $('#progressFill').parentElement.setAttribute('aria-valuenow',String(progress(active)));
     const tracked=Array.isArray(active.completedPages);
     $('#theoryLabel').textContent=tracked?'pages studied':'theory covered';
     $('#theoryCount').textContent=tracked?(active.studiedPageCount||0)+'/'+(active.totalPages||0):(active.theoryDone||0)+'/'+active.topics;
@@ -319,13 +350,18 @@ import { createPdfViewer } from './learn-pdf.mjs';
   }
 
   function showMessage(target, message) {
+    panes[target].log.querySelector('.chat-empty')?.remove();
     const wrapper = document.createElement('div');
     wrapper.className = `message ${message.kind}`;
     const avatar = document.createElement('div');
     avatar.className = target === 'side' ? 'message-avatar side-avatar' : 'message-avatar';
-    avatar.textContent = message.kind === 'learner' ? 'You' : target === 'side' ? '✦' : 'L';
+    avatar.textContent = message.kind === 'learner' ? 'Y' : target === 'side' ? '✦' : 'L';
+    avatar.setAttribute('aria-hidden','true');
     const body = document.createElement('div');
     body.className = 'message-body';
+    const identity=element('div','message-identity',message.kind==='learner'?'You':message.kind==='notice'?'Notice':target==='side'?'Explore Deeper':'Learn');
+    if(message.lesson)identity.append(element('span','lesson-tag','Lesson'));
+    body.append(identity);
     const text = document.createElement('div');
     if (message.kind === 'tutor') {
       text.className = 'vt-formatted';
@@ -381,7 +417,7 @@ import { createPdfViewer } from './learn-pdf.mjs';
       const status = document.createElement('p');
       status.className = 'chat-status';
       status.setAttribute('role', 'status');
-      status.textContent = 'Gemini is preparing a reply…';
+      status.append(element('span','thinking-dot'),element('span','','Preparing your explanation…'));
       log.append(status);
       log.scrollTop = log.scrollHeight;
     }
@@ -417,9 +453,9 @@ import { createPdfViewer } from './learn-pdf.mjs';
     renderMode();
     for (const [target, pane] of Object.entries(panes)) {
       pane.log.replaceChildren();
-      if (target === 'side') showMessage(target, { kind: 'tutor', text: 'Use this space for follow-up questions.' });
       pane.input.value = active.drafts?.[target] ?? '';
       const messages = active.messages?.[target] ?? [];
+      if(!messages.length)renderEmptyChat(target);
       messages.forEach((message) => showMessage(target, message));
       pane.log.scrollTop = active.scroll?.[target] ?? (messages.length ? pane.log.scrollHeight : 0);
       updatePending(target);

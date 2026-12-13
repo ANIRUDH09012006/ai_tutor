@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en" data-theme="dark" data-learn-native>
+<html lang="en" data-theme="light" data-learn-native>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#101b34" />
+  <meta name="theme-color" content="#f7f8fa" />
   <title>Learn — Your study workspace</title>
   <link rel="stylesheet" href="./styles.css" />
   <link rel="stylesheet" href="/_tutor/format.css" />
@@ -13,37 +13,38 @@
   <div id="app" class="app-shell">
     <header class="topbar" id="siteHeader">
       <div class="brand-lockup">
-        <div class="brand-mark">L</div>
-        <div><div class="brand-name">Learn</div><div class="brand-sub">A source-grounded study workspace</div></div>
+        <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M5 7.5c5-1 8.5.5 11 3v15c-2.5-2.5-6-4-11-3V7.5Zm22 0c-5-1-8.5.5-11 3v15c2.5-2.5 6-4 11-3V7.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 13c1.5 0 2.8.4 4 1.1M9 17c1.5 0 2.8.4 4 1.1M23 13c-1.5 0-2.8.4-4 1.1M23 17c-1.5 0-2.8.4-4 1.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></div>
+        <div><div class="brand-name">Learn</div><div class="brand-sub">Study workspace</div></div>
       </div>
       <div class="topbar-actions">
-        <span id="demoBadge" class="demo-badge">LOCAL PREVIEW</span>
+        <span id="demoBadge" class="demo-badge"><span aria-hidden="true"></span> Local workspace</span>
         <button type="button" id="themeButton" class="icon-button" aria-label="Switch to light mode" title="Switch to light mode">☀</button>
       </div>
     </header>
 
     <main>
       <section id="library" class="library" aria-labelledby="libraryTitle">
-        <div class="library-heading">
-          <h1 id="libraryTitle" tabindex="-1">Your notebooks</h1>
-          <button class="primary-button" id="newNotebook">New notebook</button>
+        <div class="library-hero">
+          <div class="library-intro"><span class="eyebrow hero-eyebrow">YOUR LEARNING SPACE</span><h1 id="libraryTitle" tabindex="-1">Your next idea<br class="hero-break" /> starts here.</h1><p>Bring your course materials into one place. Study with a tutor, explore questions, and pick up where you left off.</p><button class="primary-button library-create" id="newNotebook">New notebook</button></div>
+          <div class="library-illustration" aria-hidden="true"><div class="illustration-paper paper-back"></div><div class="illustration-paper paper-front"><div class="illustration-document"><span></span><span></span><span></span><span></span></div><div class="illustration-equation">∫ f(x) dx</div><div class="illustration-rule"></div></div><div class="illustration-callout"><span class="illustration-check">✓</span><div><strong>Make it click.</strong><small>One concept at a time.</small></div></div></div>
         </div>
+        <div class="library-heading"><div><h2>Your notebooks</h2><p id="notebookCount"></p></div><label class="library-search"><span class="sr-only">Search notebooks</span><input type="search" id="librarySearch" placeholder="Find a notebook…" /></label></div>
         <div class="notebook-grid" id="notebookGrid"></div>
       </section>
       <section class="main-area" id="notebookWorkspace" hidden aria-label="Notebook workspace">
         <section class="hero-panel">
-          <div class="hero-copy"><button type="button" id="backToLibrary" class="secondary-button">All notebooks</button><h1 id="notebookTitle" tabindex="-1">Calculus foundations</h1><button type="button" id="materialsButton" class="secondary-button">Materials <span id="materialCount">0</span></button><button type="button" id="deleteNotebook" class="danger-button" aria-label="Delete this notebook">Delete</button></div>
-
+          <div class="hero-copy"><button type="button" id="backToLibrary" class="secondary-button">Notebooks</button><div class="notebook-heading"><span class="eyebrow">CURRENT NOTEBOOK</span><h1 id="notebookTitle" tabindex="-1">Calculus foundations</h1></div></div>
+          <div class="notebook-actions"><button type="button" id="materialsButton" class="secondary-button">Materials <span id="materialCount">0</span></button><button type="button" id="deleteNotebook" class="danger-button" aria-label="Delete this notebook" title="Delete notebook">Delete</button></div>
         </section>
 
         <section class="progress-card" aria-label="Notebook progress">
-          <div class="progress-heading"><div><span class="eyebrow">COURSE PROGRESS</span><strong id="overallProgress">33%</strong></div><span id="progressStatus">2 of 6 topics in motion</span></div>
-          <div class="progress-track"><div id="progressFill" class="progress-fill" style="width:33%"></div></div>
-          <div class="progress-stats"><span><b id="theoryCount">0/0</b> <span id="theoryLabel">pages studied</span></span><span><b id="practiceCount">4/18</b> practice complete</span><span><b id="masteryCount">1</b> demonstrated</span><button class="text-button" id="plannerButton">View full plan</button><button class="primary-button" id="makePlanButton">Review study plan</button></div><p class="plan-update-status" id="planUpdateStatus" role="status" hidden></p>
+          <div class="progress-heading"><div><span class="eyebrow">COURSE PROGRESS</span><strong id="overallProgress">0%</strong></div><span id="progressStatus">Loading notebook…</span></div>
+          <div class="progress-track"><div id="progressFill" class="progress-fill" style="width:0%"></div></div>
+          <div class="progress-stats"><span><b id="theoryCount">0/0</b> <span id="theoryLabel">pages studied</span></span><span><b id="practiceCount">0/0</b> practice complete</span><span><b id="masteryCount">0</b> demonstrated</span><button class="text-button" id="plannerButton">View full plan</button><button class="primary-button" id="makePlanButton">Review study plan</button></div><p class="plan-update-status" id="planUpdateStatus" role="status" hidden></p>
         </section>
 
         <div class="learn-toolbar" aria-label="Study workspace controls">
-          <div class="toolbar-title"><span class="toolbar-indicator" aria-hidden="true"></span><strong>Study workspace</strong></div>
+          <div class="toolbar-title"><span class="toolbar-indicator" aria-hidden="true"></span><strong>Learning desk</strong></div>
           <div class="journey-controls">
             <label for="languageSelect">Language<select id="languageSelect"><option value="en" selected>English</option><option value="hi">हिन्दी</option></select></label>
           </div>
@@ -51,11 +52,8 @@
         </div>
         <section class="split-workspace" id="splitWorkspace">
           <article class="chat-pane main-chat">
-            <div class="pane-header"><div><span class="pane-kicker">MAIN TUTOR</span><h2 id="topicTitle">Topic 2 · The derivative</h2></div><div class="pane-header-actions" id="sourceActions"><span class="source-chip">⌁ 3 sources</span><button class="icon-button small" id="sourceButton" aria-label="View sources" title="View sources">⌕</button></div></div>
+            <div class="pane-header"><div><span class="pane-kicker">MAIN TUTOR</span><h2 id="topicTitle">Study your material</h2></div><div class="pane-header-actions" id="sourceActions"><span class="source-chip">⌁ 3 sources</span><button class="icon-button small" id="sourceButton" aria-label="View sources" title="View sources">⌕</button></div></div>
             <div class="chat-scroll" id="mainMessages" tabindex="0" role="region" aria-label="Main tutor conversation">
-              <div class="journey-note"><span>↳</span><div><strong>Previously</strong> We learned that functions describe relationships.<br /><strong>Now</strong> we’ll use derivatives to describe how quickly those relationships change.</div></div>
-              <div class="message tutor"><div class="message-avatar">L</div><div class="message-body"><p>A derivative measures the instantaneous rate of change of a function. Think of it as the slope of the curve at one exact point, rather than across a whole interval.</p><p>For <span class="math">f(x) = x²</span>, the derivative <span class="math">f′(x) = 2x</span>. At <span class="math">x = 3</span>, the slope is 6: a small movement to the right produces an approximately six-times-larger movement in the function’s value.</p><div class="evidence"><span class="evidence-label">SOURCE EVIDENCE</span><span>Lecture 02 · p. 4</span><q>“The derivative gives the slope of a curve at a point.”</q><button class="cite-button">View passage</button></div></div></div>
-              <div class="message tutor"><div class="message-avatar">L</div><div class="message-body"><p><strong>Why this matters:</strong> Once we can measure change at a point, we can explain motion, growth, and optimisation. In the next topic, we’ll use a second derivative to describe how that change itself changes.</p><div class="coverage-line"><span class="coverage-dot"></span> Balanced coverage · 8 of 8 source units accounted for</div></div></div>
               <div class="checkpoint" id="checkpoint"><div class="checkpoint-question"><span class="checkpoint-icon">✓</span><div><strong>Do you understand this page?</strong></div></div><div class="checkpoint-actions"><button class="checkpoint-button next" data-action="next">Yes</button><button class="checkpoint-button again" data-action="again">No, explain again</button></div><div class="checkpoint-feedback" id="checkpointFeedback"></div></div>
             </div>
             <div class="composer"><textarea id="mainInput" maxlength="2000" aria-label="Message the main tutor" placeholder="Ask about the material…" rows="1"></textarea><button type="button" class="mic-button" id="mainMic" aria-label="Dictate message to main tutor" title="Voice input" aria-pressed="false">🎙</button><button class="send-button" id="mainSend" aria-label="Send to main tutor">↑</button></div>
@@ -69,9 +67,9 @@
             </article>
             <div id="rowSplitter" class="learn-splitter horizontal" role="separator" tabindex="0" aria-label="Resize PDF and Explore Deeper" aria-orientation="horizontal" aria-controls="sideChatPane" aria-valuemin="25" aria-valuemax="75" aria-valuenow="48" hidden></div>
           <article class="chat-pane side-chat" id="sideChatPane">
-            <div class="pane-header side-header"><div><span class="pane-kicker">EXPLORE DEEPER</span><h2>Cross questions</h2></div></div>
+            <div class="pane-header side-header"><div><span class="pane-kicker">EXPLORE DEEPER</span><h2>Ask anything</h2></div></div>
             <div class="mode-switch" role="group" aria-label="Exploration mode"><button class="mode-tab active" data-mode="material">From my material</button><button class="mode-tab" data-mode="beyond">Beyond my material</button></div>
-            <div class="chat-scroll side-scroll" id="sideMessages" tabindex="0" role="region" aria-label="Side tutor conversation"><div class="message tutor side-message"><div class="message-avatar side-avatar">✦</div><div class="message-body"><p>Try asking: <em>“How does the derivative relate to velocity?”</em></p><p class="muted">For deeper understanding, switch to <strong>Beyond my material</strong>. Any outside explanation will be clearly labelled and won’t affect your marks.</p></div></div></div>
+            <div class="chat-scroll side-scroll" id="sideMessages" tabindex="0" role="region" aria-label="Side tutor conversation"></div>
             <div class="composer"><textarea id="sideInput" maxlength="2000" aria-label="Message the side tutor" placeholder="Explore a question…" rows="1"></textarea><button type="button" class="mic-button" id="sideMic" aria-label="Dictate message to side tutor" title="Voice input" aria-pressed="false">🎙</button><button class="send-button side-send" id="sideSend" aria-label="Send to side tutor">↑</button></div>
           </article>
           <article class="chat-pane notes-pane" id="notesPane" hidden><div class="pane-header"><div><span class="pane-kicker">YOUR MATERIAL</span><h2>Uploaded notes</h2></div><button type="button" class="icon-button" id="closeNotesPane" aria-label="Close notes">×</button></div><div class="chat-scroll" id="notesContent"></div><div class="notes-footer"><button type="button" class="secondary-button" id="addNotesFromPane">Add material</button></div></article>
