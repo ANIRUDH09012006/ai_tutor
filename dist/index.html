@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#101b34" />
+  <title>Veritas Tutor — grounded learning workspace</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./workspace.css" />
+  <link rel="stylesheet" href="./theme.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <header class="topbar" id="siteHeader">
+      <div class="brand-lockup">
+        <div class="brand-mark">V</div>
+        <div><div class="brand-name">Veritas Tutor</div><div class="brand-sub">Your material. Real understanding.</div></div>
+      </div>
+      <div class="topbar-actions">
+        <span id="demoBadge" class="demo-badge">LOCAL PREVIEW</span>
+        <button type="button" id="themeButton" class="icon-button" aria-label="Switch to light mode" title="Switch to light mode">☀</button>
+      </div>
+    </header>
+
+    <main>
+      <section id="library" class="library" aria-labelledby="libraryTitle">
+        <div class="library-heading">
+          <h1 id="libraryTitle" tabindex="-1">Your notebooks</h1>
+          <button class="primary-button" id="newNotebook">New notebook</button>
+        </div>
+        <div class="notebook-grid" id="notebookGrid"></div>
+      </section>
+      <section class="main-area" id="notebookWorkspace" hidden aria-label="Notebook workspace">
+        <section class="hero-panel">
+          <div class="hero-copy"><button type="button" id="backToLibrary" class="secondary-button">All notebooks</button><h1 id="notebookTitle" tabindex="-1">Calculus foundations</h1><button type="button" id="materialsButton" class="secondary-button">Materials <span id="materialCount">0</span></button><button type="button" id="deleteNotebook" class="danger-button" aria-label="Delete this notebook">Delete</button></div>
+          <div class="journey-controls"><label>PACE<select id="paceSelect"><option value="accelerated">Accelerated</option><option value="balanced" selected>Balanced</option><option value="deep">Deep</option></select></label><label>LANGUAGE<select id="languageSelect"><option value="en" selected>English</option><option value="hi">हिन्दी</option></select></label></div>
+          <div class="workspace-actions"><button type="button" id="notesPaneButton" class="secondary-button">Notes</button><button class="icon-button" id="focusButton" aria-label="Enter focus mode" title="Enter focus mode">⛶</button></div>
+        </section>
+
+        <section class="progress-card" aria-label="Notebook progress">
+          <div class="progress-heading"><div><span class="eyebrow">COURSE PROGRESS</span><strong id="overallProgress">33%</strong></div><span id="progressStatus">2 of 6 topics in motion</span></div>
+          <div class="progress-track"><div id="progressFill" class="progress-fill" style="width:33%"></div></div>
+          <div class="progress-stats"><span><b id="theoryCount">2/6</b> theory covered</span><span><b id="practiceCount">4/18</b> practice complete</span><span><b id="masteryCount">1</b> demonstrated</span><button class="text-button" id="plannerButton">View full plan</button><button class="primary-button" id="makePlanButton">Make study plan</button></div>
+        </section>
+
+        <section class="split-workspace" id="splitWorkspace">
+          <article class="chat-pane main-chat">
+            <div class="pane-header"><div><span class="pane-kicker">MAIN TUTOR</span><h2 id="topicTitle">Topic 2 · The derivative</h2></div><div class="pane-header-actions" id="sourceActions"><span class="source-chip">⌁ 3 sources</span><button class="icon-button small" id="sourceButton" aria-label="View sources" title="View sources">⌕</button></div></div>
+            <div class="chat-scroll" id="mainMessages" tabindex="0" role="region" aria-label="Main tutor conversation">
+              <div class="journey-note"><span>↳</span><div><strong>Previously</strong> We learned that functions describe relationships.<br /><strong>Now</strong> we’ll use derivatives to describe how quickly those relationships change.</div></div>
+              <div class="message tutor"><div class="message-avatar">V</div><div class="message-body"><p>A derivative measures the instantaneous rate of change of a function. Think of it as the slope of the curve at one exact point, rather than across a whole interval.</p><p>For <span class="math">f(x) = x²</span>, the derivative <span class="math">f′(x) = 2x</span>. At <span class="math">x = 3</span>, the slope is 6: a small movement to the right produces an approximately six-times-larger movement in the function’s value.</p><div class="evidence"><span class="evidence-label">SOURCE EVIDENCE</span><span>Lecture 02 · p. 4</span><q>“The derivative gives the slope of a curve at a point.”</q><button class="cite-button">View passage</button></div></div></div>
+              <div class="message tutor"><div class="message-avatar">V</div><div class="message-body"><p><strong>Why this matters:</strong> Once we can measure change at a point, we can explain motion, growth, and optimisation. In the next topic, we’ll use a second derivative to describe how that change itself changes.</p><div class="coverage-line"><span class="coverage-dot"></span> Balanced coverage · 8 of 8 source units accounted for</div></div></div>
+              <div class="checkpoint" id="checkpoint"><div class="checkpoint-question"><span class="checkpoint-icon">✓</span><div><strong>Do you feel you understand this topic?</strong><small>Your choice saves progress. It will not start another lesson unless you choose it.</small></div></div><div class="checkpoint-actions"><button class="checkpoint-button stop" data-action="stop">Yes, stop here</button><button class="checkpoint-button again" data-action="again">No, explain again</button><button class="checkpoint-button next" data-action="next">Yes, start next</button></div><div class="checkpoint-feedback" id="checkpointFeedback"></div></div>
+            </div>
+            <div class="composer"><textarea id="mainInput" maxlength="2000" aria-label="Message the main tutor" placeholder="Ask about the material…" rows="1"></textarea><button class="send-button" id="mainSend" aria-label="Send to main tutor">↑</button></div>
+          </article>
+
+          <article class="chat-pane side-chat" id="sideChatPane">
+            <div class="pane-header side-header"><div><span class="pane-kicker">EXPLORE DEEPER</span><h2>Cross questions</h2></div></div>
+            <div class="mode-switch" role="group" aria-label="Exploration mode"><button class="mode-tab active" data-mode="material">From my material</button><button class="mode-tab" data-mode="beyond">Beyond my material</button></div>
+            <div class="chat-scroll side-scroll" id="sideMessages" tabindex="0" role="region" aria-label="Side tutor conversation"><div class="message tutor side-message"><div class="message-avatar side-avatar">✦</div><div class="message-body"><p>Try asking: <em>“How does the derivative relate to velocity?”</em></p><p class="muted">For deeper understanding, switch to <strong>Beyond my material</strong>. Any outside explanation will be clearly labelled and won’t affect your marks.</p></div></div></div>
+            <div class="composer"><textarea id="sideInput" maxlength="2000" aria-label="Message the side tutor" placeholder="Explore a question…" rows="1"></textarea><button class="send-button side-send" id="sideSend" aria-label="Send to side tutor">↑</button></div>
+          </article>
+          <article class="chat-pane notes-pane" id="notesPane" hidden><div class="pane-header"><div><span class="pane-kicker">YOUR MATERIAL</span><h2>Uploaded notes</h2></div><button type="button" class="icon-button" id="closeNotesPane" aria-label="Close notes">×</button></div><div class="chat-scroll" id="notesContent"></div><div class="notes-footer"><button type="button" class="secondary-button" id="addNotesFromPane">Add material</button></div></article>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="planDialog" class="modal"><div class="modal-header"><div><span class="eyebrow">COURSE ROADMAP</span><h2>Your learning plan</h2></div><button class="icon-button" data-close="planDialog">×</button></div><p class="modal-intro" id="planIntro">Review the plan based on your study material. The main tutor starts after you save it.</p><div class="roadmap" id="roadmap"></div><div class="modal-footer"><span class="tiny-status" id="planStatus">Plan is not saved yet.</span><button class="primary-button" id="savePlanButton">Save plan and begin</button></div></dialog>
+
+  <dialog id="sourceDialog" class="modal"><div class="modal-header"><div><span class="eyebrow">SOURCE VIEWER</span><h2>Lecture 02 · p. 4</h2></div><button class="icon-button" data-close="sourceDialog">×</button></div><div class="source-page"><div class="page-number">04</div><h3>The derivative</h3><p>The derivative gives the slope of a curve at a point. It describes the instantaneous rate of change of the function and can be used to model motion, growth, and optimisation.</p><div class="source-highlight">“The derivative gives the slope of a curve at a point.”</div><p class="muted">This passage supports the current explanation and is mapped to source unit U-02-04.</p></div></dialog>
+
+  <dialog id="newNotebookDialog" class="modal small-modal"><div class="modal-header"><div><span class="eyebrow">NEW NOTEBOOK</span><h2>Start a focused space</h2></div><button class="icon-button" data-close="newNotebookDialog">×</button></div><label class="field-label">Notebook name<input id="newNotebookName" placeholder="e.g. Physics midterm" /></label><label class="field-label">What are you studying?<textarea id="newNotebookGoal" placeholder="A short goal helps create a useful roadmap." rows="3"></textarea></label><div class="modal-footer"><span></span><button class="primary-button" id="createNotebook">Create draft notebook</button></div></dialog>
+
+  <dialog id="materialsDialog" class="modal"><div class="modal-header"><div><span class="eyebrow">NOTEBOOK SOURCES</span><h2>Study materials</h2></div><button class="icon-button" data-close="materialsDialog">×</button></div><div class="materials-content"><p>Add PDF, Word, image, TXT, or Markdown files, or import a public website. The main tutor cites passages it uses.</p><label class="upload-label">Choose files<input id="materialFiles" type="file" accept=".pdf,.docx,.png,.jpg,.jpeg,.webp,.txt,.md,application/pdf,image/*" multiple /></label><div class="url-import"><input id="websiteUrl" type="url" placeholder="https://example.com/article" aria-label="Website URL" /><button type="button" class="secondary-button" id="importWebsite">Import website</button></div><p id="uploadStatus" role="status"></p><div id="materialsList"></div></div><div class="modal-footer"><span></span><button class="primary-button" data-close="materialsDialog">Done</button></div></dialog>
+
+  <script src="./app.js"></script>
+</body>
+</html>
