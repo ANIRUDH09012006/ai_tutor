@@ -40,14 +40,15 @@ import { createPdfViewer } from './learn-pdf.mjs';
   const themeKey = 'veritas-tutor-theme';
   function applyTheme(theme) {
     document.documentElement.dataset.theme = theme;
-    $('meta[name="theme-color"]').content = theme === 'dark' ? '#15171e' : '#f7f8fa';
-    const button = $('#themeButton');
-    button.textContent = theme === 'dark' ? '☀' : '☾';
-    button.title = theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
-    button.setAttribute('aria-label', button.title);
+    $('meta[name="theme-color"]').content = theme === 'dark' ? '#303a4c' : '#f7f8fa';
+    for(const button of [$('#themeButton'),$('#deskThemeButton')]){
+      button.textContent=theme==='dark'?'☀':'☾';
+      button.title=theme==='dark'?'Switch to light mode':'Switch to dark mode';
+      button.setAttribute('aria-label',button.title);
+    }
   }
   applyTheme(read(themeKey, 'light') === 'dark' ? 'dark' : 'light');
-  $('#themeButton').onclick = () => {
+  $('#themeButton').onclick = $('#deskThemeButton').onclick = () => {
     const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     localStorage.setItem(themeKey, JSON.stringify(theme));
     applyTheme(theme);
@@ -131,9 +132,13 @@ import { createPdfViewer } from './learn-pdf.mjs';
     review.hidden=!active.plan||(!waiting&&!busy);
     review.textContent='Review existing plan';
     button.disabled=busy||uploading.has(active.id);
-    button.textContent=busy?'Updating plan…':waiting&&active.plan?'Retry plan update':active.plan?'Review study plan':'Generate study plan';
+    button.textContent=busy?'Updating…':waiting&&active.plan?'Retry plan':active.plan?'Study plan':'Generate plan';
+    button.title=busy?'Updating study plan':waiting&&active.plan?'Retry study plan update':active.plan?'Review study plan':'Generate study plan';
+    button.setAttribute('aria-label',button.title);
     const message=busy?'Generating only the new material’s study plan. Existing progress is safe.':active.planError?active.planError:waiting?'New materials are waiting to be added to the study plan.':'';
     status.textContent=message;status.hidden=!message;
+    $('#progressDetails').classList.toggle('has-update',Boolean(message));
+    $('#progressDetails').querySelector('summary').title=message||'Show course progress details';
   }
 
   async function ensurePlan(book,{manual=false}={}){
@@ -445,6 +450,8 @@ import { createPdfViewer } from './learn-pdf.mjs';
     setNotesPane(false);
 
     $('#notebookTitle').textContent = active.title;
+    $('#notebookTitle').title = active.title;
+    $('#progressDetails').open=false; $('#notebookMore').open=false;
     $('#topicTitle').textContent = courseHeading(active);
     $('#sourceActions').hidden = true;
     syncPlanButtons();
@@ -707,7 +714,7 @@ import { createPdfViewer } from './learn-pdf.mjs';
   function setFocusMode(enabled) {
     document.body.classList.toggle('focus-mode', enabled);
     const label = enabled ? 'Exit full screen' : 'Enter full screen';
-    $('#focusButton').textContent = enabled ? 'Exit full screen' : 'Full screen';
+    $('#focusButton').querySelector('.sr-only').textContent = label;
     $('#focusButton').setAttribute('aria-label', label);
     $('#focusButton').title = label;
   }
@@ -724,8 +731,17 @@ import { createPdfViewer } from './learn-pdf.mjs';
   document.addEventListener('fullscreenchange', () => {
     if (!document.fullscreenElement) setFocusMode(false);
   });
+  document.addEventListener('click',event=>{
+    for(const menu of [$('#progressDetails'),$('#notebookMore')])if(menu.open&&!menu.contains(event.target))menu.open=false;
+  });
+  for(const menu of [$('#progressDetails'),$('#notebookMore')])menu.addEventListener('toggle',()=>{
+    if(menu.open)for(const other of [$('#progressDetails'),$('#notebookMore')])if(other!==menu)other.open=false;
+  });
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && !document.fullscreenElement) setFocusMode(false);
+    if(event.key!=='Escape')return;
+    const open=[$('#progressDetails'),$('#notebookMore')].find(menu=>menu.open);
+    if(open){open.open=false;open.querySelector('summary').focus();return;}
+    if(!document.fullscreenElement)setFocusMode(false);
   });
   renderRoute();
 })();

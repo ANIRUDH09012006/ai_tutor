@@ -32,24 +32,35 @@
         <div class="notebook-grid" id="notebookGrid"></div>
       </section>
       <section class="main-area" id="notebookWorkspace" hidden aria-label="Notebook workspace">
-        <section class="hero-panel">
-          <div class="hero-copy"><button type="button" id="backToLibrary" class="secondary-button">Notebooks</button><div class="notebook-heading"><span class="eyebrow">CURRENT NOTEBOOK</span><h1 id="notebookTitle" tabindex="-1">Calculus foundations</h1></div></div>
-          <div class="notebook-actions"><button type="button" id="materialsButton" class="secondary-button">Materials <span id="materialCount">0</span></button><button type="button" id="deleteNotebook" class="danger-button" aria-label="Delete this notebook" title="Delete notebook">Delete</button></div>
-        </section>
-
-        <section class="progress-card" aria-label="Notebook progress">
-          <div class="progress-heading"><div><span class="eyebrow">COURSE PROGRESS</span><strong id="overallProgress">0%</strong></div><span id="progressStatus">Loading notebook…</span></div>
-          <div class="progress-track"><div id="progressFill" class="progress-fill" style="width:0%"></div></div>
-          <div class="progress-stats"><span><b id="theoryCount">0/0</b> <span id="theoryLabel">pages studied</span></span><span><b id="practiceCount">0/0</b> practice complete</span><span><b id="masteryCount">0</b> demonstrated</span><button class="text-button" id="plannerButton">View full plan</button><button class="primary-button" id="makePlanButton">Review study plan</button></div><p class="plan-update-status" id="planUpdateStatus" role="status" hidden></p>
-        </section>
-
-        <div class="learn-toolbar" aria-label="Study workspace controls">
-          <div class="toolbar-title"><span class="toolbar-indicator" aria-hidden="true"></span><strong>Learning desk</strong></div>
-          <div class="journey-controls">
-            <label for="languageSelect">Language<select id="languageSelect"><option value="en" selected>English</option><option value="hi">हिन्दी</option></select></label>
+        <header class="desk-bar" aria-label="Notebook and learning desk controls">
+          <div class="desk-identity">
+            <button type="button" id="backToLibrary" class="secondary-button desk-back" aria-label="All notebooks" title="All notebooks"><span class="sr-only">All notebooks</span></button>
+            <div class="desk-wordmark" aria-hidden="true">Learn<span></span></div>
+            <div class="notebook-heading"><h1 id="notebookTitle" tabindex="-1">Notebook</h1></div>
           </div>
-          <div class="workspace-actions"><button type="button" id="pdfToggle" class="secondary-button" aria-controls="pdfPane" aria-expanded="false" disabled>Show PDF</button><button type="button" id="notesPaneButton" class="secondary-button" aria-pressed="false" aria-controls="notesPane sideChatPane">Notes</button><button type="button" class="secondary-button" id="focusButton" aria-label="Enter full screen" title="Enter full screen">Full screen</button></div>
-        </div>
+          <details id="progressDetails" class="desk-progress">
+            <summary aria-label="Course progress details" title="Show course progress details">
+              <span class="desk-progress-label">Progress</span><div class="progress-track"><div id="progressFill" class="progress-fill" style="width:0%"></div></div><strong id="overallProgress">0%</strong><span class="desk-chevron" aria-hidden="true">⌄</span>
+            </summary>
+            <div class="desk-popover" aria-label="Course progress">
+              <strong class="popover-title">Course progress</strong>
+              <p id="progressStatus">Loading notebook…</p>
+              <div class="desk-metrics"><div><b id="theoryCount">0/0</b><span id="theoryLabel">pages studied</span></div><div><b id="practiceCount">0/0</b><span>practice complete</span></div><div><b id="masteryCount">0</b><span>demonstrated</span></div></div>
+              <button class="secondary-button" id="plannerButton">Review existing plan</button>
+              <p class="plan-update-status" id="planUpdateStatus" role="status" hidden></p>
+            </div>
+          </details>
+          <div class="desk-tools">
+            <button class="primary-button" id="makePlanButton">Study plan</button>
+            <button type="button" id="materialsButton" class="secondary-button">Materials <span id="materialCount">0</span></button>
+            <button type="button" id="pdfToggle" class="secondary-button" aria-controls="pdfPane" aria-expanded="false" disabled>Show PDF</button>
+            <button type="button" id="notesPaneButton" class="secondary-button" aria-pressed="false" aria-controls="notesPane sideChatPane">Notes</button>
+            <label class="desk-language"><span class="sr-only">Language</span><select id="languageSelect" aria-label="Tutor language"><option value="en" selected>English</option><option value="hi">हिन्दी</option></select></label>
+            <button type="button" id="deskThemeButton" class="icon-button desk-theme" aria-label="Switch to dark mode" title="Switch to dark mode">☾</button>
+            <button type="button" class="secondary-button desk-fullscreen" id="focusButton" aria-label="Enter full screen" title="Enter full screen"><span class="sr-only">Full screen</span></button>
+            <details class="desk-more" id="notebookMore"><summary class="icon-button" aria-label="Notebook options" title="Notebook options">⋯</summary><div class="desk-popover"><button type="button" id="deleteNotebook" class="danger-button" aria-label="Delete this notebook">Delete notebook</button></div></details>
+          </div>
+        </header>
         <section class="split-workspace" id="splitWorkspace">
           <article class="chat-pane main-chat">
             <div class="pane-header"><div><span class="pane-kicker">MAIN TUTOR</span><h2 id="topicTitle">Study your material</h2></div><div class="pane-header-actions" id="sourceActions"><span class="source-chip">⌁ 3 sources</span><button class="icon-button small" id="sourceButton" aria-label="View sources" title="View sources">⌕</button></div></div>

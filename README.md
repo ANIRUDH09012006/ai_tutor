@@ -39,3 +39,7 @@ After import, the browser automatically requests a plan segment for unplanned ma
 ## Learn visual redesign
 
 The native workspace now uses a local, original visual system inspired by the adaptable workspace of NotebookLM and the restrained layout and consistency of Linear; it does not copy their code or assets. See Google's NotebookLM design announcement (https://blog.google/innovation-and-ai/models-and-research/google-labs/notebooklm-new-features-december-2024/) and Linear's design refresh (https://linear.app/now/behind-the-latest-design-refresh). The UI keeps the existing resizable panes, progress, notes, PDF.js page navigation, dictation, plan and chat behavior. The notebook library adds a title search, actual progress cards, and empty-state actions. New users default to light theme; existing stored preferences remain intact. The visual assets are local CSS and small original SVG masks, with no third-party UI runtime or additional API calls. Browser visual QA is still required.
+
+## Compact study desk and high-contrast dark theme
+
+The notebook workspace uses a single top bar containing navigation, notebook name, compact progress meter, study plan, materials, PDF/notes controls, language, theme and full screen. Progress details and delete are in accessible disclosure menus. Narrow screens wrap controls as needed. The dark theme uses lighter slate surfaces and brighter text, controls and borders. The library layout and stored theme preference are preserved. No additional packages or API calls are needed.
