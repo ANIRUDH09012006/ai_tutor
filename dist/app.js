@@ -1,3 +1,6 @@
+import { renderAnswer } from '/_tutor/format.mjs';
+import { bindSplitter, normalizeLayout, normalizeMode, sourceUrl, installDictation } from './learn-ui.mjs';
+
 (() => {
   const $ = (selector) => document.querySelector(selector);
   const $$ = (selector) => [...document.querySelectorAll(selector)];
@@ -18,6 +21,19 @@
   const notebooks = read(key, samples);
   const pending = new Map();
   const materialCache = new Map();
+  const layoutKey = 'learn-workspace-layout-v1';
+  let layout = normalizeLayout(read(layoutKey, {}));
+  function applyLayout() {
+    $('#splitWorkspace').style.setProperty('--main-ratio', layout.main + '%');
+    $('#rightWorkspace').style.setProperty('--pdf-ratio', layout.pdf + '%');
+    $('#columnSplitter').setAttribute('aria-valuenow', String(layout.main));
+    $('#rowSplitter').setAttribute('aria-valuenow', String(layout.pdf));
+    localStorage.setItem(layoutKey, JSON.stringify(layout));
+  }
+  bindSplitter($('#columnSplitter'), $('#splitWorkspace'), 'x', 30, 75, () => layout.main, value => { layout.main = value; applyLayout(); });
+  bindSplitter($('#rowSplitter'), $('#rightWorkspace'), 'y', 25, 75, () => layout.pdf, value => { layout.pdf = value; applyLayout(); });
+  $('#resetLayout').onclick = () => { layout = normalizeLayout({}); applyLayout(); };
+  applyLayout();
   const themeKey = 'veritas-tutor-theme';
   function applyTheme(theme) {
     document.documentElement.dataset.theme = theme;
@@ -43,6 +59,43 @@
 
   let active;
   const save = () => localStorage.setItem(key, JSON.stringify(notebooks));
+  let sourceShown = null;
+  function syncSource() {
+    const pane = $('#pdfPane'), content = $('#pdfContent'), right = $('#rightWorkspace');
+    const page = active?.planSaved ? currentPage(active) : null;
+    const file = page && (materialCache.get(active.id) || []).find(f => f.id === page.materialId);
+    const visual = file?.visualStored ? {materialId:file.id, type:file.type, page:page.page, label:page.label} : null;
+    const url = visual && sourceUrl(active.id, visual);
+    const open = Boolean(url && active?.pdfOpen !== false);
+    $('#pdfToggle').disabled = !url;
+    $('#pdfToggle').textContent = open ? 'Hide PDF' : 'Show PDF';
+    $('#pdfToggle').setAttribute('aria-expanded', String(open));
+    pane.hidden = !open;
+    $('#rowSplitter').hidden = !open;
+    right.classList.toggle('source-opened', open);
+    if (!url) {
+      if (sourceShown) content.replaceChildren();
+      sourceShown = null;
+      $('#pdfExternal').removeAttribute('href');
+      return;
+    }
+    $('#pdfPageTitle').textContent = visual.label;
+    $('#pdfExternal').href = url;
+    if (open && sourceShown !== url) {
+      const frame = document.createElement(visual.type === 'pdf' ? 'iframe' : 'img');
+      frame.title = visual.label;
+      if (visual.type !== 'pdf') frame.alt = visual.label;
+      frame.src = url;
+      content.replaceChildren(frame);
+      sourceShown = url;
+    }
+  }
+  function toggleSource() {
+    if (!active || $('#pdfToggle').disabled) return;
+    active.pdfOpen = $('#pdfPane').hidden; save(); syncSource();
+  }
+  $('#pdfToggle').onclick = toggleSource;
+  $('#pdfClose').onclick = toggleSource;
   const lessonPages = (book) => (materialCache.get(book.id) || []).flatMap((file) =>
     (file.pageNumbers || Array.from({ length: file.pages }, (_, index) => index + 1))
       .map((page) => ({ materialId: file.id, page, label: `${file.name} · p. ${page}`,
@@ -109,6 +162,7 @@
     log.scrollTop = oldScroll;
     updatePending('main');
     renderLessonControls();
+    syncSource();
   }
 
   function renderMaterials() {
@@ -193,41 +247,27 @@
     wrapper.className = `message ${message.kind}`;
     const avatar = document.createElement('div');
     avatar.className = target === 'side' ? 'message-avatar side-avatar' : 'message-avatar';
-    avatar.textContent = message.kind === 'learner' ? 'You' : target === 'side' ? '✦' : 'V';
+    avatar.textContent = message.kind === 'learner' ? 'You' : target === 'side' ? '✦' : 'L';
     const body = document.createElement('div');
     body.className = 'message-body';
-    const paragraph = document.createElement('p');
-    if (message.lesson) {
-      for (const line of message.text.replace(/\s+(#{2,3})\s+/g, '\n$1 ').split('\n')) {
-        const trimmed = line.trim();
-        if (!trimmed) continue;
-        const heading = /^(#{2,3})\s+(.+)$/.exec(trimmed);
-        const element = document.createElement(heading ? heading[1].length === 2 ? 'h3' : 'h4' : /^[-*]\s+/.test(trimmed) ? 'div' : 'p');
-        element.textContent = heading ? heading[2] : /^[-*]\s+/.test(trimmed) ? '• ' + trimmed.slice(2) : trimmed;
-        if (/^[-*]\s+/.test(trimmed)) element.className = 'lesson-point';
-        body.append(element);
-      }
+    const text = document.createElement('div');
+    if (message.kind === 'tutor') {
+      text.className = 'vt-formatted';
+      text.append(renderAnswer(document, String(message.text || '')));
     } else {
-      paragraph.textContent = message.text;
-      body.append(paragraph);
+      text.className = 'plain-message';
+      text.textContent = message.text;
     }
+    body.append(text);
     if (message.visual?.materialId) {
-      const figure = document.createElement('figure');
-      figure.className = 'lesson-figure';
-      const url = `./api/notebooks/${encodeURIComponent(active.id)}/visual/${encodeURIComponent(message.visual.materialId)}`;
-      const frame = document.createElement(message.visual.type === 'pdf' ? 'iframe' : 'img');
-      frame.src = message.visual.type === 'pdf' ? `${url}#page=${message.visual.page}&view=FitH` : url;
-      frame.title = message.visual.label;
-      frame.loading = 'lazy';
-      const caption = document.createElement('figcaption');
-      const link = document.createElement('a');
-      link.href = frame.src;
-      link.target = '_blank';
-      link.rel = 'noopener';
-      link.textContent = `Open source visual · ${message.visual.label}`;
-      caption.append(link);
-      figure.append(frame, caption);
-      body.append(figure);
+      const url = sourceUrl(active.id, message.visual);
+      if (url) {
+        const link = document.createElement('a');
+        link.className = 'source-reference';
+        link.href = url; link.target = '_blank'; link.rel = 'noopener';
+        link.textContent = 'Source · ' + message.visual.label;
+        body.append(link);
+      }
     }
     if (message.outside || message.evidence) {
       const citation = document.createElement('div');
@@ -280,6 +320,7 @@
     $('#library').hidden = Boolean(active);
     $('#notebookWorkspace').hidden = !active;
     if (!active) {
+      syncSource();
       document.body.classList.remove('focus-mode');
       renderLibrary();
       if (focus) $('#libraryTitle').focus({ preventScroll: true });
@@ -294,7 +335,7 @@
     $('#plannerButton').hidden = !active.plan;
     $('#plannerButton').textContent = active.plan ? 'Review plan' : '';
     $('#makePlanButton').textContent = active.plan ? 'Review study plan' : 'Make study plan';
-    $('#paceSelect').value = active.pace ?? 'balanced';
+    $('#paceSelect').value = normalizeMode(active.pace);
     $('#languageSelect').value = active.language ?? 'en';
     renderProgress();
     renderMode();
@@ -309,6 +350,7 @@
     }
     renderLessonControls();
     renderMaterials();
+    syncSource();
     loadMaterials(active).catch(() => { if (active) $('#uploadStatus').textContent = 'Could not load materials from the local server.'; });
     if (focus) $('#notebookTitle').focus({ preventScroll: true });
   }
@@ -477,7 +519,8 @@
   });
 
   for (const [target, pane] of Object.entries(panes)) {
-    pane.input.oninput = () => { (active.drafts ??= {})[target] = pane.input.value; save(); };
+    pane.input.oninput = () => { if (!active) return; (active.drafts ??= {})[target] = pane.input.value; save(); };
+    installDictation(window, $('#'+target+'Mic'), pane.input, () => active?.language || 'en', $('#voiceStatus'));
     pane.send.onclick = () => sendMessage(target);
     pane.input.onkeydown = (event) => {
       if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
@@ -496,7 +539,7 @@
       const mode = target === 'main' ? 'material' : book.mode ?? 'material';
       const history = (book.messages?.[target] ?? [])
         .filter((message) => ['learner', 'tutor'].includes(message.kind) && message.mode === mode)
-        .slice(-8).map((message) => ({ role: message.kind, text: message.text.slice(0, 850) }));
+        .slice(-12).map((message) => ({ role: message.kind, text: message.text.slice(0, 1800) }));
       if (!instruction) {
         pane.input.value = '';
         (book.drafts ??= {})[target] = '';
@@ -510,7 +553,7 @@
         const response = await fetch('./api/chat', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ notebookId: book.id, target, mode, language: book.language ?? 'en', pace: book.pace ?? 'balanced', message: value, history, plan: target === 'main' && book.planSaved ? book.plan.topics : [], topicIndex: book.topicIndex ?? 0, currentPage: target === 'main' && book.planSaved ? currentPage(book) : null }),
+          body: JSON.stringify({ notebookId: book.id, target, mode, language: book.language ?? 'en', pace: normalizeMode(book.pace), message: value, history, plan: target === 'main' && book.planSaved ? book.plan.topics : [], topicIndex: book.topicIndex ?? 0, currentPage: target === 'main' && book.planSaved ? currentPage(book) : null }),
         });
         const data = await response.json();
       if (!response.ok || typeof data.answer !== 'string') {
@@ -527,13 +570,15 @@
       appendMessage(book, target, reply);
       if (active === book && target === 'main') {
         renderLessonControls();
+        syncSource();
         pane.log.scrollTop = pane.log.scrollHeight;
       }
   }
 
   function setFocusMode(enabled) {
     document.body.classList.toggle('focus-mode', enabled);
-    const label = enabled ? 'Exit focus mode' : 'Enter focus mode';
+    const label = enabled ? 'Exit full screen' : 'Enter full screen';
+    $('#focusButton').textContent = enabled ? 'Exit full screen' : 'Full screen';
     $('#focusButton').setAttribute('aria-label', label);
     $('#focusButton').title = label;
   }

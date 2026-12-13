@@ -211,4 +211,4 @@ export function installFormatting(win){
     .observe(win.document.documentElement,{childList:true,subtree:true,characterData:true});
   schedule();
 }
-if(typeof window!=='undefined'&&window.document)installFormatting(window);
+if(typeof window!=='undefined'&&window.document&&!window.document.documentElement.hasAttribute('data-learn-native'))installFormatting(window);
