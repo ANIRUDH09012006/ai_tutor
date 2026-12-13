@@ -1,6 +1,6 @@
-# Veritas Tutor
+# Learn (formerly Veritas Tutor)
 
-This folder contains the first local product slice for Veritas Tutor, a source-grounded learning workspace. Run `npm run dev` to serve the prototype through Node's built-in HTTP server, or open `dist/index.html` directly.
+This folder contains the first local product slice for Veritas Tutor, a source-grounded learning workspace. Run `node server.mjs` or `npm run dev` to serve the local study workspace through Node's built-in HTTP server.
 
 On Windows, double-click `Start-Veritas.cmd` to run the Node preview in a terminal that stays open and open the browser at port 4180. Refresh once if the browser loads before the server starts. Startup errors remain visible in the terminal. Automated preview access from the agent environment has not been verified in the user's browser; an internal HTTP 200 does not establish that it is reachable there.
 

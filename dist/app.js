@@ -37,7 +37,7 @@ import { bindSplitter, normalizeLayout, normalizeMode, sourceUrl, installDictati
   const themeKey = 'veritas-tutor-theme';
   function applyTheme(theme) {
     document.documentElement.dataset.theme = theme;
-    $('meta[name="theme-color"]').content = theme === 'dark' ? '#172233' : '#101b34';
+    $('meta[name="theme-color"]').content = theme === 'dark' ? '#142b3d' : '#17364c';
     const button = $('#themeButton');
     button.textContent = theme === 'dark' ? '☀' : '☾';
     button.title = theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
