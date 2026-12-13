@@ -45,3 +45,13 @@ body.focus-mode .progress-card .progress-track{margin:7px 0}
 body.focus-mode .progress-heading strong{font-size:20px}
 .plan-update-status{font-size:14px;color:var(--muted);margin:8px 0 0;overflow-wrap:anywhere}
 .roadmap-item .topic-source-status{display:block;margin-top:5px;color:var(--teal-dark);font-size:12px}
+
+.mic-button[aria-pressed=true]{border-color:#d96161;color:#fff;background:#a83737;box-shadow:0 0 0 3px #d9616130}
+.checkpoint-button.next{background:var(--navy);color:white}
+.pdf-content.pdf-scroll{overflow:auto;overscroll-behavior:contain;padding:10px;background:var(--canvas)}
+.pdf-sheet{position:relative;width:100%;margin:0 auto 12px;aspect-ratio:0.707;max-width:1100px;background:#fff;color:#203249;box-shadow:0 2px 6px #0003;display:grid;place-items:center;scroll-margin-top:10px}
+.pdf-sheet canvas{display:block;width:100%;height:auto;grid-area:1/1}
+.pdf-sheet-label{font-size:13px;grid-area:1/1}
+.pdf-sheet[data-ready=true] .pdf-sheet-label{position:absolute;top:4px;right:6px;font-size:11px;padding:2px 5px;background:#f5f7f9d9;border-radius:3px;color:#203249}
+.pdf-sheet[data-current=true]{outline:2px solid var(--teal);outline-offset:-2px}
+.pdf-loading{padding:16px;color:var(--muted);font-size:14px}

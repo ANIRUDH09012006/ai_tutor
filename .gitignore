@@ -14,6 +14,7 @@ dist/*
 !dist/learn.css
 !dist/learn-ui.mjs
 !dist/learn-progress.mjs
+!dist/learn-pdf.mjs
 *.log
 *.tsbuildinfo
 .vercel/

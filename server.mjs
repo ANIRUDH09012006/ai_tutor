@@ -24,6 +24,16 @@ const server = createServer(async (request, response) => {
     if (requestPath === '/api/chat') return await handleChat(request, response, port);
     if (requestPath === '/api/plan') return await handlePlan(request, response, port);
     if (requestPath.startsWith('/api/notebooks/')) return await handleMaterials(request, response, port, requestPath);
+    // Serve only the locally installed PDF.js runtime and its rendering assets.
+    const pdfAsset=requestPath.match(/^\/_tutor\/pdfjs\/(build\/pdf(?:\.worker)?\.mjs|(?:cmaps|standard_fonts|wasm)\/[A-Za-z0-9_.-]+)$/);
+    if(pdfAsset){
+      const name=pdfAsset[1];
+      if(name.split('/').some(p=>p==='.'||p==='..')){response.writeHead(403);return response.end('Forbidden');}
+      const bytes=await readFile(join(projectRoot,'node_modules','pdfjs-dist',name));
+      const type=extname(name)==='.mjs'?'text/javascript; charset=utf-8':extname(name)==='.wasm'?'application/wasm':'application/octet-stream';
+      response.writeHead(200,{'content-type':type,'cache-control':'no-cache','x-content-type-options':'nosniff'});
+      return response.end(bytes);
+    }
     const enhancements = { '/_tutor/format.mjs':'tutor-render.mjs', '/_tutor/format.css':'tutor-render.css', '/_tutor/workspace.mjs':'tutor-workspace.mjs', '/_tutor/workspace.css':'tutor-workspace.css' };
     if (Object.hasOwn(enhancements, requestPath)) {
       const isScript = requestPath.endsWith('.mjs');

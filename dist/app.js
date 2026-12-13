@@ -1,6 +1,7 @@
 import { renderAnswer } from '/_tutor/format.mjs';
-import { bindSplitter, normalizeLayout, sourceUrl, installDictation } from './learn-ui.mjs';
+import { bindSplitter, normalizeLayout, sourceUrl, installDictation, stopDictation, isDictating, referencedPage } from './learn-ui.mjs';
 import { pageKey, materialPages, reconcileNotebook, studyPages, unplannedIds, applyPlanUpdate, finishPage, planWindow } from './learn-progress.mjs';
+import { createPdfViewer } from './learn-pdf.mjs';
 
 (() => {
   const $ = (selector) => document.querySelector(selector);
@@ -61,43 +62,49 @@ import { pageKey, materialPages, reconcileNotebook, studyPages, unplannedIds, ap
 
   let active;
   const save = () => localStorage.setItem(key, JSON.stringify(notebooks));
-  let sourceShown = null;
-  function syncSource() {
-    const pane = $('#pdfPane'), content = $('#pdfContent'), right = $('#rightWorkspace');
-    const page = active?.planSaved ? currentPage(active) : null;
-    const file = page && (materialCache.get(active.id) || []).find(f => f.id === page.materialId);
-    const visual = file?.visualStored ? {materialId:file.id, type:file.type, page:page.page, label:page.label} : null;
-    const url = visual && sourceUrl(active.id, visual);
-    const open = Boolean(url && active?.pdfOpen !== false);
-    $('#pdfToggle').disabled = !url;
-    $('#pdfToggle').textContent = open ? 'Hide PDF' : 'Show PDF';
-    $('#pdfToggle').setAttribute('aria-expanded', String(open));
-    pane.hidden = !open;
-    $('#rowSplitter').hidden = !open;
-    right.classList.toggle('source-opened', open);
-    if (!url) {
-      if (sourceShown) content.replaceChildren();
-      sourceShown = null;
-      $('#pdfExternal').removeAttribute('href');
-      return;
-    }
-    $('#pdfPageTitle').textContent = visual.label;
-    $('#pdfExternal').href = url;
-    if (open && sourceShown !== url) {
-      const frame = document.createElement(visual.type === 'pdf' ? 'iframe' : 'img');
-      frame.title = visual.label;
-      if (visual.type !== 'pdf') frame.alt = visual.label;
-      frame.src = url;
-      content.replaceChildren(frame);
-      sourceShown = url;
-    }
+  const pdfViewer=createPdfViewer($('#pdfContent'));
+  let inspectedSource=null;
+  let sourceShown=null;
+  let followRevision=0;
+  function validatedVisual(visual){
+    if(!active||!visual)return null;
+    const file=filesFor(active).find(f=>f.id===visual.materialId&&f.visualStored);
+    if(!file||!(file.pageNumbers||Array.from({length:file.pages},(_,i)=>i+1)).includes(visual.page))return null;
+    return {materialId:file.id,type:file.type,page:visual.page,label:file.name+' · p. '+visual.page};
   }
-  function toggleSource() {
-    if (!active || $('#pdfToggle').disabled) return;
-    active.pdfOpen = $('#pdfPane').hidden; save(); syncSource();
+  function syncSource(force=false){
+    const pane=$('#pdfPane'),right=$('#rightWorkspace');
+    const page=active?.planSaved?currentPage(active):null;
+    const visual=validatedVisual(inspectedSource)||validatedVisual(page);
+    const url=visual&&sourceUrl(active.id,visual);
+    const open=Boolean(url&&active?.pdfOpen!==false);
+    const wasHidden=pane.hidden;
+    $('#pdfToggle').disabled=!url;
+    $('#pdfToggle').textContent=open?'Hide PDF':'Show PDF';
+    $('#pdfToggle').setAttribute('aria-expanded',String(open));
+    pane.hidden=!open;$('#rowSplitter').hidden=!open;right.classList.toggle('source-opened',open);
+    if(!url){
+      if(sourceShown)pdfViewer.clear();sourceShown=null;
+      $('#pdfExternal').removeAttribute('href');return;
+    }
+    $('#pdfPageTitle').textContent=visual.label;$('#pdfExternal').href=url;
+    if(open){pdfViewer.show(url,visual,force||wasHidden);sourceShown=url;}
   }
-  $('#pdfToggle').onclick = toggleSource;
-  $('#pdfClose').onclick = toggleSource;
+  function inspectSource(visual,{reopen=false}={}){
+    const checked=validatedVisual(visual);
+    if(!checked)return false;
+    inspectedSource=checked;
+    if(reopen){active.pdfOpen=true;save();}
+    syncSource(true);return true;
+  }
+  function followLesson(){
+    inspectedSource=null;syncSource(true);
+  }
+  function toggleSource(){
+    if(!active||$('#pdfToggle').disabled)return;
+    active.pdfOpen=$('#pdfPane').hidden;save();syncSource(true);
+  }
+  $('#pdfToggle').onclick=toggleSource;$('#pdfClose').onclick=toggleSource;
   const filesFor = book => materialCache.get(book.id)||[];
   const lessonPages = book => studyPages(book,filesFor(book));
   const currentPage = book => lessonPages(book)[book.pageIndex??0] ||
@@ -278,6 +285,7 @@ import { pageKey, materialPages, reconcileNotebook, studyPages, unplannedIds, ap
   }
 
   function setNotesPane(open) {
+    if(open&&isDictating(panes.side.input))stopDictation({discardPending:true});
     $('#sideChatPane').hidden = open;
     $('#notesPane').hidden = !open;
     $('#notesPaneButton').setAttribute('aria-pressed', String(open));
@@ -334,6 +342,7 @@ import { pageKey, materialPages, reconcileNotebook, studyPages, unplannedIds, ap
         link.className = 'source-reference';
         link.href = url; link.target = '_blank'; link.rel = 'noopener';
         link.textContent = 'Source · ' + message.visual.label;
+        link.addEventListener('click',event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;if(inspectSource(message.visual,{reopen:true})){event.preventDefault();followRevision++;}});
         body.append(link);
       }
     }
@@ -379,6 +388,8 @@ import { pageKey, materialPages, reconcileNotebook, studyPages, unplannedIds, ap
   }
 
   function renderRoute(focus = false) {
+    stopDictation({discardPending:true});
+    inspectedSource=null;followRevision++;
     if (active) {
       active.scroll = Object.fromEntries(Object.entries(panes).map(([name, pane]) => [name, pane.log.scrollTop]));
       save();
@@ -477,6 +488,7 @@ import { pageKey, materialPages, reconcileNotebook, studyPages, unplannedIds, ap
   };
   window.addEventListener('popstate', () => renderRoute(true));
   window.addEventListener('pagehide', () => {
+    stopDictation({discardPending:true});
     if (!active) return;
     active.scroll = Object.fromEntries(Object.entries(panes).map(([name, pane]) => [name, pane.log.scrollTop]));
     save();
@@ -555,8 +567,7 @@ import { pageKey, materialPages, reconcileNotebook, studyPages, unplannedIds, ap
     if (template) {
       const control = template.cloneNode(true);
       control.querySelector('.checkpoint-question strong').textContent = 'Do you understand this page?';
-      control.querySelector('.checkpoint-question small').textContent = 'Your progress is saved. The next page starts only if you choose it.';
-      control.querySelector('[data-action="next"]').textContent = 'Yes, next page';
+      control.querySelector('[data-action="next"]').textContent = 'Yes';
       panes.main.log.append(control);
     }
   }
@@ -564,8 +575,9 @@ import { pageKey, materialPages, reconcileNotebook, studyPages, unplannedIds, ap
   panes.main.log.addEventListener('click', (event) => {
     if (event.target.closest('.cite-button')) $('#sourceDialog').showModal();
     const button = event.target.closest('[data-action]');
-    if (!button) return;
+    if (!button||!active||pending.has(active.id+'/main')) return;
     const { action } = button.dataset;
+    if(!['next','again','stop'].includes(action))return;
     if (action !== 'again') {
       const page=currentPage(active);
       if(page?.materialId==='sample'){active.sampleDone=true;active.theoryDone=active.topics;}
@@ -574,7 +586,8 @@ import { pageKey, materialPages, reconcileNotebook, studyPages, unplannedIds, ap
     active.checkpoint = action;
     renderProgress();
     save();
-    renderMainIntro();
+    followRevision++;inspectedSource=null;
+    renderMainIntro();followLesson();
     if (action === 'stop') return;
     if (action === 'next' && !currentPage(active)) return;
     sendMessage('main', action === 'again' ? 'Explain this page again more clearly and in detail.' : 'Teach the next page in my notes.');
@@ -596,9 +609,17 @@ import { pageKey, materialPages, reconcileNotebook, studyPages, unplannedIds, ap
       const pane = panes[target];
       const book = active;
       if(!book)return;
+      if(isDictating(pane.input)){
+        $('#voiceStatus').textContent='Click the microphone to stop before sending.';
+        $('#'+target+'Mic').title='Stop dictation before sending your message';return;
+      }
       const value = instruction ?? pane.input.value.trim();
       const requestId = `${book.id}/${target}`;
       if (!value || pending.has(requestId)) return;
+      const revision=++followRevision;
+      const explicitPage=referencedPage(value,filesFor(book),inspectedSource||currentPage(book));
+      if(explicitPage)inspectSource(explicitPage);
+      else if(target==='main'&&instruction)followLesson();
       const mode = target === 'main' ? 'material' : book.mode ?? 'material';
       const history = (book.messages?.[target] ?? [])
         .filter((message) => ['learner', 'tutor'].includes(message.kind) && message.mode === mode)
@@ -621,7 +642,7 @@ import { pageKey, materialPages, reconcileNotebook, studyPages, unplannedIds, ap
         const response = await fetch('./api/chat', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ notebookId: book.id, target, mode, language: book.language ?? 'en', pace: 'deep', message: value, history, ...windowedPlan, currentPage: lessonPage, completedSources }),
+          body: JSON.stringify({ notebookId: book.id, target, mode, language: book.language ?? 'en', pace: 'deep', message: value, history, ...windowedPlan, currentPage: lessonPage, referencedPage:explicitPage, completedSources }),
         });
         const data = await response.json();
       if (!response.ok || typeof data.answer !== 'string') {
@@ -636,9 +657,13 @@ import { pageKey, materialPages, reconcileNotebook, studyPages, unplannedIds, ap
         if (active === book) updatePending(target);
       }
       appendMessage(book, target, reply);
+      if(active===book&&revision===followRevision){
+        if(target==='main'&&reply.lesson)followLesson();
+        else if(reply.visual&&!explicitPage)inspectSource(reply.visual);
+        else syncSource();
+      }
       if (active === book && target === 'main') {
         renderLessonControls();
-        syncSource();
         pane.log.scrollTop = pane.log.scrollHeight;
       }
   }
