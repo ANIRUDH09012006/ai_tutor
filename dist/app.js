@@ -411,6 +411,7 @@ import { detectIntent, navigationAction, buildMemory, recordSignal, isLessonInte
     }
     wrapper.append(avatar, body);
     panes[target].log.append(wrapper);
+    return wrapper;
   }
 
   function appendMessage(book, target, message) {
@@ -418,8 +419,14 @@ import { detectIntent, navigationAction, buildMemory, recordSignal, isLessonInte
     const history = (book.messages ??= {});
     (history[target] ??= []).push(message);
     if (active === book) {
-      showMessage(target, message);
-      log.scrollTop = log.scrollHeight;
+      const row=showMessage(target,message);
+      if(message.kind==='tutor'){
+        // Position the beginning of the newly generated answer inside its own pane.
+        // Do not scroll the surrounding workspace or the PDF viewer.
+        log.scrollTop=Math.max(0,log.scrollTop+row.getBoundingClientRect().top-log.getBoundingClientRect().top-12);
+      }else{
+        log.scrollTop=log.scrollHeight;
+      }
     }
     save();
   }
@@ -731,7 +738,6 @@ import { detectIntent, navigationAction, buildMemory, recordSignal, isLessonInte
       }
       if (active === book && target === 'main') {
         renderLessonControls();
-        pane.log.scrollTop = pane.log.scrollHeight;
       }
   }
 
