@@ -326,3 +326,11 @@ html[data-theme=dark] .page-number{color:var(--muted)}
  .desk-progress .desk-popover{right:0}
 }
 @media(min-width:851px) and (max-height:420px){.notebook-open .split-workspace,body.focus-mode .split-workspace{min-height:325px;flex:none}}
+
+/* Direct deletion: separate sibling controls, never nested interactive elements. */
+.notebook-card-shell{position:relative;min-width:0;display:flex}
+.notebook-card-shell .notebook-card{height:100%;padding-bottom:19px}
+.notebook-card-shell .notebook-card-top{padding-right:58px}
+.card-delete{position:absolute;right:15px;top:19px;border:1px solid var(--line);border-radius:7px;padding:5px 7px;color:var(--danger);background:var(--surface);font-size:11px;font-weight:650;line-height:1.5;cursor:pointer}
+.card-delete:hover,.direct-delete:hover{border-color:var(--danger);background:var(--surface-alt)}
+.desk-bar .direct-delete{height:32px;min-height:32px;font-size:12px;padding:5px 7px;border:1px solid var(--line)}

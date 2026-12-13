@@ -211,7 +211,12 @@ import { createPdfViewer } from './learn-pdf.mjs';
       const track=element('span','progress-track');track.setAttribute('aria-hidden','true');
       const fill=element('span','progress-fill');fill.style.display='block';fill.style.width=pct+'%';track.append(fill);
       card.append(top,title,details,track,footer);
-      card.onclick=()=>navigate(book.id);grid.append(card);
+      card.onclick=()=>navigate(book.id);
+      const shell=element('div','notebook-card-shell');
+      const remove=element('button','card-delete','Delete');
+      remove.type='button';remove.setAttribute('aria-label','Delete '+book.title);remove.title='Delete notebook';
+      remove.onclick=()=>deleteNotebook(book,remove);
+      shell.append(card,remove);grid.append(shell);
     }
     if(!shown.length){
       const empty=element('div','library-empty');
@@ -451,7 +456,7 @@ import { createPdfViewer } from './learn-pdf.mjs';
 
     $('#notebookTitle').textContent = active.title;
     $('#notebookTitle').title = active.title;
-    $('#progressDetails').open=false; $('#notebookMore').open=false;
+    $('#progressDetails').open=false;
     $('#topicTitle').textContent = courseHeading(active);
     $('#sourceActions').hidden = true;
     syncPlanButtons();
@@ -494,15 +499,25 @@ import { createPdfViewer } from './learn-pdf.mjs';
       $('#uploadStatus').textContent = 'Website is ready. Updating study plan…'; $('#websiteUrl').value = ''; await loadMaterials(book);
     } catch (error) { $('#uploadStatus').textContent = error.message; }
   };
-  $('#deleteNotebook').onclick = async () => {
-    const book = active;
-    if (!confirm(`Delete “${book.title}” and all its uploaded materials and chats? This cannot be undone.`)) return;
-    const response = await fetch(`./api/notebooks/${encodeURIComponent(book.id)}`, { method: 'DELETE' });
-    if (!response.ok) { alert('Could not delete the notebook. Try again.'); return; }
-    notebooks.splice(notebooks.indexOf(book), 1);
-    materialCache.delete(book.id);
-    save(); navigate();
-  };
+  const deletingNotebooks=new Set();
+  async function deleteNotebook(book,button){
+    if(!book||deletingNotebooks.has(book.id))return;
+    if(planJobs.has(book.id)||uploading.has(book.id)||pending.has(book.id+'/main')||pending.has(book.id+'/side')){
+      alert('Wait for the current upload, plan update or tutor reply to finish before deleting this notebook.');return;
+    }
+    if(!confirm('Delete “'+book.title+'” and all its uploaded materials and chats? This cannot be undone.'))return;
+    deletingNotebooks.add(book.id);if(button)button.disabled=true;
+    try{
+      const response=await fetch('./api/notebooks/'+encodeURIComponent(book.id),{method:'DELETE'});
+      if(!response.ok)throw Error('Could not delete the notebook.');
+      const index=notebooks.indexOf(book);if(index>=0)notebooks.splice(index,1);
+      materialCache.delete(book.id);save();
+      if(active===book)navigate();else renderLibrary();
+    }catch{alert('Could not delete the notebook. Try again.');}
+    finally{deletingNotebooks.delete(book.id);if(button)button.disabled=false;}
+  }
+  $('#deleteNotebook').onclick=()=>deleteNotebook(active,$('#deleteNotebook'));
+
   $('#materialFiles').onchange = async (event) => {
     const book = active;
     const input = event.target;
@@ -732,14 +747,14 @@ import { createPdfViewer } from './learn-pdf.mjs';
     if (!document.fullscreenElement) setFocusMode(false);
   });
   document.addEventListener('click',event=>{
-    for(const menu of [$('#progressDetails'),$('#notebookMore')])if(menu.open&&!menu.contains(event.target))menu.open=false;
+    for(const menu of [$('#progressDetails')])if(menu.open&&!menu.contains(event.target))menu.open=false;
   });
-  for(const menu of [$('#progressDetails'),$('#notebookMore')])menu.addEventListener('toggle',()=>{
-    if(menu.open)for(const other of [$('#progressDetails'),$('#notebookMore')])if(other!==menu)other.open=false;
+  for(const menu of [$('#progressDetails')])menu.addEventListener('toggle',()=>{
+    if(menu.open)for(const other of [$('#progressDetails')])if(other!==menu)other.open=false;
   });
   document.addEventListener('keydown', (event) => {
     if(event.key!=='Escape')return;
-    const open=[$('#progressDetails'),$('#notebookMore')].find(menu=>menu.open);
+    const open=[$('#progressDetails')].find(menu=>menu.open);
     if(open){open.open=false;open.querySelector('summary').focus();return;}
     if(!document.fullscreenElement)setFocusMode(false);
   });
