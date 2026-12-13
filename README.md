@@ -1,45 +1,44 @@
-# Learn (formerly Veritas Tutor)
+# Learn — source-grounded AI study workspace
 
-This folder contains the first local product slice for Veritas Tutor, a source-grounded learning workspace. Run `node server.mjs` or `npm run dev` to serve the local study workspace through Node's built-in HTTP server.
+Learn turns course materials into a guided notebook. The main tutor teaches from uploaded sources, shows the relevant PDF page, and cites the passage it used. A separate **Explore Deeper** chat lets learners ask follow-up questions without interrupting the lesson. Each notebook keeps its own materials, study plan, conversation, and progress.
 
-On Windows, double-click `Start-Veritas.cmd` to run the Node preview in a terminal that stays open and open the browser at port 4180. Refresh once if the browser loads before the server starts. Startup errors remain visible in the terminal. Automated preview access from the agent environment has not been verified in the user's browser; an internal HTTP 200 does not establish that it is reachable there.
+## Run locally
 
-The local preview includes live Gemini replies in both chat panes and starts in dark mode. Each notebook can import PDF, Word (.docx), PNG, JPEG, WebP, TXT, Markdown, and public HTTPS webpages through **Materials**. PDF and image reading uses Gemini; Word extraction uses the installed Python standard library. Imported text and the original PDF or image are stored locally in `data/materials/`. The original page is shown with a lesson when available. Older PDFs imported before visual storage must be uploaded again to show their pages. The main tutor teaches one page at a time, marks closely related background as added explanation, and displays a source quote. **Notes** opens readable extracted notes beside the main tutor. Deleting a notebook removes its local materials and chat history. Course plans are generated through **Make study plan** in Course Progress and saved by the learner before teaching begins. The side chat's **Beyond my material** mode can use Gemini's model knowledge. Grading integrations remain pending.
+1. Install Node.js 22 or newer.
+2. In this repository, run `npm install`.
+3. Copy `.env.example` to `.env.local` and set `GEMINI_API_KEY` to your own Gemini API key. Never commit this file.
+4. Run `npm run dev` and open <http://127.0.0.1:4173/>.
 
-To enable live chat, set `GEMINI_API_KEY` in the private `.env.local` file next to `server.mjs` and restart Node. Set `GEMINI_TEXT_MODEL` to override the default or `GEMINI_LESSON_MODEL` to choose a separate model for the main tutor. Chat requests send the current question, recent conversation, the current page, and selected source passages to Gemini. The original PDF or image is also sent when available. Keep the key private.
+The server reads `PORT` when supplied. The app stores notebook material locally in `data/materials/`; browser notebook state also lives in local storage. A fresh browser or server does not inherit another user's notebooks. Local files and browser data are not a durable multi-user deployment database.
 
-See `docs/BUILD-STATUS.md` and `docs/FEATURE-STATUS.md` for the exact implementation state. The full engineering specification is in the sibling `../veritas-build-spec` directory.
+## What you can demonstrate
 
-## Intelligence upgrade (experimental)
+- Create and search independent notebooks, and see progress on the library cards.
+- Add PDF, Word (`.docx`), PNG, JPEG, WebP, TXT, Markdown, and public HTTPS pages through **Materials**.
+- Generate and save a source-linked study plan. New materials extend the existing plan while retaining recorded progress.
+- Teach one source page at a time in the **Main Tutor**, with a page citation and the original PDF visible beside the lesson.
+- Open **Notes** for uploaded material, or use **Explore Deeper** for a separate follow-up conversation. The side chat offers *From my material* and *Beyond my material* modes.
+- Track pages studied and practice progress, confirm understanding, or request another explanation.
+- Use dark mode, full screen, resizable panes, and browser-supported voice input.
 
-The active runtime is `server.mjs` → `gemini-chat.mjs`, not the future TypeScript scaffold. The upgraded runtime uses source-preserving structural chunks, BM25, optional Gemini batch embeddings with in-memory caching, reciprocal-rank fusion, contextual retrieval, configurable lesson/deep/review models, and a bounded review-and-repair pass. Embedding failures fall back to BM25. Small corpora search every chunk semantically; larger corpora use a bounded candidate pool, so recall is not exhaustive. Review is model-based and does not guarantee factual accuracy or complete coverage. Existing client response fields are preserved. Study planning now includes full structural chunks rather than truncating each source page at 3,500 characters; notebooks exceeding the explicit 300,000-character planning budget need to be split by chapter. For a full-page lesson, the current page remains the primary evidence.
+The interface and source extraction can be tried without an API key, but live AI replies and plan generation require a configured provider and its available quota. Model responses may be incomplete or incorrect; citations let learners check the original source. See `docs/FEATURE-STATUS.md` for implementation limits.
 
-Use `.env.example` for optional settings. `GEMINI_VERIFY_MODE=off` disables routine second-pass reviews, while malformed/uncited answers may still be retried. `GEMINI_EMBEDDING_MODEL=off` disables embedding calls. Additional API calls can increase quota usage and latency. Model IDs and thinking settings must be supported by your project; the default generation model is unchanged.
+## How AI is used
 
-Run `node --test tests/unit/intelligence.test.mjs` for dependency-free retrieval and validation tests. Live Gemini quality must be measured on your own documents and API key. The repository excludes `dist/`, which contains the existing buildless browser prototype; keep your local `dist/` intact when testing the branch. A clean checkout cannot currently render the UI without that directory.
+The Node server in `server.mjs` routes chat, material extraction, and planning requests to Gemini through `gemini-chat.mjs`, `materials.mjs`, and `plan.mjs`. For a lesson, Learn retains the active notebook and page, retrieves relevant source passages with lexical search and optional embeddings, sends bounded context to the model, and checks the generated response before display. The original page stays primary evidence for page-by-page teaching. If embeddings are unavailable, retrieval falls back to lexical search. Source quotes and page links are shown in the interface. These checks improve grounding but cannot guarantee complete coverage or factual accuracy.
 
-## Rich lesson formatting
+## Tests
 
-The local server injects a scoped, dependency-free formatting module into `dist/index.html` (without modifying the ignored frontend). New `/api/chat` answers are matched to rendered reply elements and enhanced using safe DOM creation. Numbered headings, lists, bold text, code and common LaTeX equations render as HTML and native MathML. Unsupported math syntax is shown verbatim rather than guessed. This is a progressive enhancement; an unfamiliar frontend layout may prevent matching, especially if it rewrites the reply into several nested blocks. Existing stored messages are not reprocessed until regenerated. Set `TUTOR_RICH_TEXT=off` to disable the enhancement. Use `node --test tests/unit/formatting.test.mjs` for parser checks. The actual `dist/` UI is still not in Git, so browser integration must be tested on the original local project.
+Run the dependency-free checks with:
 
-## Learning modes and workspace enhancement
+```sh
+node --test tests/unit/*.test.mjs
+```
 
-Four learning profiles are supported: Beginner, Medium-paced (balanced), Quick (accelerated), and Deep. The existing notebook pace is respected unless the optional workspace selector overrides it for new requests. Quick uses a lower output budget and skips routine review; Deep retrieves more supporting passages, uses a larger output budget, and reviews the answer. All modes retain source coverage requirements. The optional workspace module attempts to identify the existing right-side chat column, inserts a source viewer above it, updates the native PDF page fragment from main lesson responses, and hides duplicate inline embeds only when it can mount the viewer. Open/Close retains the latest lesson page. If the layout is not recognized, the original viewer is retained. Browser-native PDF page jumping may depend on the browser's PDF viewer. Voice input uses browser speech recognition when supported, inserts editable text into the existing composer, and never submits automatically. Speech recognition may be processed by the browser's provider; microphone access is requested only on click. Set `TUTOR_WORKSPACE=off` to disable this module. Run `node --test tests/unit/workspace.test.mjs` for pure helper tests. Actual browser integration requires the ignored `dist/` files and has not been verified remotely.
+## Demo and submission
 
-## Learn — native workspace
+The [100-second narrated demo](demo/Learn-demo.mp4) shows the running app, saved roadmap, supported uploads, lesson beside its source diagram, side chat, and progress check. The submission track is **AI for learning**.
 
-The original frontend is now tracked and directly integrated. `dist/learn.css` provides the complete visual override, `dist/learn-ui.mjs` provides resizing, source URL validation and dictation, and `dist/app.js` renders answers via the existing safe Markdown/MathML module. The prior heuristic overlays are not injected into this frontend. The main/right horizontal division and PDF/Explore Deeper vertical division are keyboard and pointer resizable, saved locally; Reset layout restores defaults. The learning mode and full-screen exit controls live above both chat panes. The PDF follows the current lesson page and respects a notebook's hide preference. Existing notebook storage keys remain unchanged. Run via `node server.mjs`; do not open the HTML file directly. Browser layout, PDF viewer behavior, and microphone support still require local browser testing.
+**Short description:** Students with scattered lecture slides and notes need a clear path through their course, detailed explanations, and a way to resume where they stopped. Learn creates a source-linked study plan, teaches one page at a time with the original material visible, answers follow-up questions in a separate chat, and tracks learning progress. Its retrieval and response checks help keep the main lesson grounded in the student's notes.
 
-## Automatic incremental study plans
-
-Learn now always uses Deep teaching mode; the old selection controls are removed. Full-screen mode keeps progress in the page flow. Notes switches to Explore Deeper Chat when open. Both workspace dividers remain draggable without a reset control.
-
-After import, the browser automatically requests a plan segment for unplanned material IDs only, appends it to the existing roadmap, and saves it locally. Existing page completion is tracked by stable material/page IDs; older positional progress is migrated using the current material order. Existing practice, mastery, chats and drafts remain untouched. Exact duplicate PDF/image bytes or identical extracted text are detected during incremental planning. Semantically overlapping but non-identical documents remain available for coverage: the planning model is instructed to avoid redundant topic entries and teaching uses previously studied source context. Overlap detection is not a guarantee of full semantic deduplication. Old plans lacking source manifests may require a one-time update for unidentifiable files. If quota is exhausted, the existing roadmap and progress remain available, and the new materials can be planned using Retry plan update. Use `node --test tests/unit/learn-progress.test.mjs` to check progress migration, incremental updates and duplicate handling.
-
-## Learn visual redesign
-
-The native workspace now uses a local, original visual system inspired by the adaptable workspace of NotebookLM and the restrained layout and consistency of Linear; it does not copy their code or assets. See Google's NotebookLM design announcement (https://blog.google/innovation-and-ai/models-and-research/google-labs/notebooklm-new-features-december-2024/) and Linear's design refresh (https://linear.app/now/behind-the-latest-design-refresh). The UI keeps the existing resizable panes, progress, notes, PDF.js page navigation, dictation, plan and chat behavior. The notebook library adds a title search, actual progress cards, and empty-state actions. New users default to light theme; existing stored preferences remain intact. The visual assets are local CSS and small original SVG masks, with no third-party UI runtime or additional API calls. Browser visual QA is still required.
-
-## Compact study desk and high-contrast dark theme
-
-The notebook workspace uses a single top bar containing navigation, notebook name, compact progress meter, study plan, materials, PDF/notes controls, language, theme and full screen. Progress details and delete are in accessible disclosure menus. Narrow screens wrap controls as needed. The dark theme uses lighter slate surfaces and brighter text, controls and borders. The library layout and stored theme preference are preserved. No additional packages or API calls are needed.
+Deployment note: `server.mjs` currently binds to localhost and stores uploads on the server filesystem. A public deployment requires a persistent storage design and a configured server-side API key; publishing static files alone will not provide a working tutor.
