@@ -182,7 +182,7 @@ For a specific course question, answer in depth using relevant NOTEBOOK_SOURCE i
           const raw=auditBody.candidates?.[0]?.content?.parts?.filter(p=>!p.thought).map(p=>p.text||'').join('');
           const repaired=JSON.parse(raw||'');
           if(validReply(repaired) && (outside || groundedReply(repaired,reviewMaterial,lessonPage,visualBytes)) &&
-             (!validReply(reply) || !grounded || repaired.kind===reply.kind || (reply.kind==='unsupported' && ['answer','lesson','unsupported'].includes(repaired.kind)))){
+             (!validReply(reply) || !grounded || repaired.kind===reply.kind || (!outside && ['lesson','answer'].includes(reply.kind) && repaired.kind==='unsupported') || (reply.kind==='unsupported' && ['answer','lesson','unsupported'].includes(repaired.kind)))){
             reply=repaired;
             materialForCitation=reviewMaterial;
           }
