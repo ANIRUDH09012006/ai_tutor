@@ -9,3 +9,11 @@ The local preview includes live Gemini replies in both chat panes and starts in 
 To enable live chat, set `GEMINI_API_KEY` in the private `.env.local` file next to `server.mjs` and restart Node. Set `GEMINI_TEXT_MODEL` to override the default or `GEMINI_LESSON_MODEL` to choose a separate model for the main tutor. Chat requests send the current question, recent conversation, the current page, and selected source passages to Gemini. The original PDF or image is also sent when available. Keep the key private.
 
 See `docs/BUILD-STATUS.md` and `docs/FEATURE-STATUS.md` for the exact implementation state. The full engineering specification is in the sibling `../veritas-build-spec` directory.
+
+## Intelligence upgrade (experimental)
+
+The active runtime is `server.mjs` → `gemini-chat.mjs`, not the future TypeScript scaffold. The upgraded runtime uses source-preserving structural chunks, BM25, optional Gemini batch embeddings with in-memory caching, reciprocal-rank fusion, contextual retrieval, configurable lesson/deep/review models, and a bounded review-and-repair pass. Embedding failures fall back to BM25. Small corpora search every chunk semantically; larger corpora use a bounded candidate pool, so recall is not exhaustive. Review is model-based and does not guarantee factual accuracy or complete coverage. Existing client response fields are preserved. For a full-page lesson, the current page remains the primary evidence.
+
+Use `.env.example` for optional settings. `GEMINI_VERIFY_MODE=off` disables routine second-pass reviews, while malformed/uncited answers may still be retried. `GEMINI_EMBEDDING_MODEL=off` disables embedding calls. Additional API calls can increase quota usage and latency. Model IDs and thinking settings must be supported by your project; the default generation model is unchanged.
+
+Run `node --test tests/unit/intelligence.test.mjs` for dependency-free retrieval and validation tests. Live Gemini quality must be measured on your own documents and API key. The repository excludes `dist/`, which contains the existing buildless browser prototype; keep your local `dist/` intact when testing the branch. A clean checkout cannot currently render the UI without that directory.

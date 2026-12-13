@@ -1,4 +1,6 @@
 import { getMaterials, getVisualBytes } from './materials.mjs';
+import { buildPassages, retrieve } from './retrieval.mjs';
+import { selectModel, thinkingConfig, validReply, findCitation, groundedReply, teachingUpgrade } from './tutor-intelligence.mjs';
 
 const source = {
   label: 'Lecture 02 · p. 4',
@@ -68,9 +70,9 @@ export async function handleChat(request, response, port) {
     })) : [];
   const index = Number.isInteger(data.topicIndex) && data.topicIndex >= 0 ? data.topicIndex : 0;
   const current = plan[index];
-  const history = Array.isArray(data.history) ? data.history.slice(-8)
+  const history = Array.isArray(data.history) ? data.history.slice(-12)
     .filter((turn) => ['learner', 'tutor'].includes(turn?.role) && typeof turn.text === 'string')
-    .map(({ role, text }) => ({ role, text: text.slice(0, 850) })) : [];
+    .map(({ role, text }) => ({ role, text: text.slice(0, 1800) })) : [];
   const uploaded = await getMaterials(data.notebookId);
   const requestedPage = main && data.currentPage && typeof data.currentPage.materialId === 'string'
     && Number.isInteger(data.currentPage.page) ? data.currentPage : null;
@@ -84,26 +86,8 @@ export async function handleChat(request, response, port) {
     page: sourcePage.page,
     visualStored: fileForPage.visualStored,
   } : requestedPage?.materialId === 'sample' && data.notebookId === 'calculus' ? { ...source, page: 4 } : null;
-  const passages = uploaded.flatMap((file) => file.pages.flatMap((page) => {
-    const chunks = [];
-    for (let offset = 0; offset < page.text.length; offset += 4400) {
-      chunks.push({ label: `${file.name} · p. ${page.page}`, text: page.text.slice(offset, offset + 5000), materialId: file.id, type: file.type, page: page.page, visualStored: file.visualStored });
-    }
-    return chunks;
-  }));
+  const passages = buildPassages(uploaded);
   if (data.notebookId === 'calculus' && !passages.length) passages.push(source);
-  const terms = (text) => new Set(text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) || []);
-  const questionTerms = terms(data.message);
-  const contextTerms = terms([current?.title, current?.description, ...history.slice(-3).map((turn) => turn.text)].join(' '));
-  const score = ({ label, text }) => {
-    const words = terms(text);
-    const matches = (query) => [...query].filter((word) => words.has(word)).length;
-    return matches(questionTerms) * 3 + matches(contextTerms) + (label === current?.source ? 8 : 0);
-  };
-  const ranked = passages.map((passage) => ({ passage, score: score(passage) }))
-    .sort((a, b) => b.score - a.score).slice(0, 8).map(({ passage }) => passage);
-  const selected = lessonPage ? [lessonPage, ...ranked.filter((passage) => passage.label !== lessonPage.label)].slice(0, 8) : ranked;
-  const material = selected.length ? selected : null;
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) return send(response, 503, { error: 'Gemini needs a server key in .env.local.' });
   if (inFlight >= 3) return send(response, 429, { error: 'The tutor is busy. Try again in a moment.' });
@@ -120,11 +104,17 @@ For a specific course question, answer in depth using relevant NOTEBOOK_SOURCE i
   const recentQuestions = Array.isArray(data.recentQuestions)
     ? data.recentQuestions.filter((value) => typeof value === 'string').slice(-4).map((value) => value.slice(0, 600))
     : [];
-  const model = main
-    ? process.env.GEMINI_LESSON_MODEL?.trim() || process.env.GEMINI_TEXT_MODEL?.trim() || 'gemini-3.5-flash-lite'
-    : process.env.GEMINI_TEXT_MODEL?.trim() || 'gemini-3.5-flash-lite';
+  const model = selectModel(main, pace);
   inFlight++;
   try {
+    const context = [current?.title, current?.description, ...history.slice(-4).map(turn=>turn.text), ...recentQuestions].filter(Boolean).join('\n').slice(-5000);
+    const embeddingModel = process.env.GEMINI_EMBEDDING_MODEL?.trim() || 'gemini-embedding-001';
+    // Split compound questions and retain prior learner questions for follow-ups.
+    const extraQueries = [...data.message.split(/[?;]|\b(?:and also|as well as)\b/i).map(q=>q.trim()).filter(q=>q.length>12 && q!==data.message.trim()), ...recentQuestions.slice(-1)].slice(0,4);
+    const ranked = outside ? [] : await retrieve(passages, {question:data.message, context, currentSource:current?.source, extraQueries, apiKey, embeddingModel, limit:10});
+    const selected = lessonPage ? [lessonPage, ...ranked.filter(p=>p.materialId!==lessonPage.materialId || p.page!==lessonPage.page)].slice(0,10) : ranked;
+    const material = selected.length ? selected : null;
+
     const visualBytes = lessonPage?.visualStored && ['pdf', 'png', 'jpg', 'jpeg', 'webp'].includes(lessonPage.type)
       ? await getVisualBytes(data.notebookId, lessonPage.materialId) : null;
     const visualMime = lessonPage?.type === 'pdf' ? 'application/pdf'
@@ -137,16 +127,16 @@ For a specific course question, answer in depth using relevant NOTEBOOK_SOURCE i
       redirect: 'error',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: `${instructions} Reply in ${language}. Use plain text sentences in the answer.` }] },
+        systemInstruction: { parts: [{ text: `${instructions}\n${teachingUpgrade}\nReply in ${language}. Use readable Markdown headings, equations and code blocks where useful.` }] },
         contents: [{ role: 'user', parts: requestParts }],
-        generationConfig: { responseMimeType: 'application/json', responseJsonSchema, maxOutputTokens: 7000 },
+        generationConfig: { responseMimeType: 'application/json', responseJsonSchema, maxOutputTokens: pace === 'deep' ? 12000 : 8000, ...thinkingConfig(model, pace) },
       }),
     };
     let result;
     for (let attempt = 0; attempt < 3; attempt++) {
       result = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
         ...requestOptions,
-        signal: AbortSignal.timeout(40_000),
+        signal: AbortSignal.timeout(55_000),
       });
       if (![502, 503, 504].includes(result.status) || attempt === 2) break;
       await result.body?.cancel();
@@ -159,51 +149,56 @@ For a specific course question, answer in depth using relevant NOTEBOOK_SOURCE i
     if (!result.ok) return send(response, 502, { error: `Gemini returned HTTP ${result.status}. Please try again.` });
     const body = await result.json();
     const output = body.candidates?.[0]?.content?.parts?.filter((part) => !part.thought).map((part) => part.text ?? '').join('');
-    let reply = JSON.parse(output ?? '');
-    const minimumWords = pace === 'deep' ? 450 : pace === 'balanced' ? 300 : 150;
-    const draftLength = [reply?.answer, reply?.addedExplanation].filter(Boolean).join(' ').trim().split(/\s+/).length;
-    if (reply?.kind === 'lesson' && draftLength < minimumWords && lessonPage) {
-      const revision = JSON.parse(requestOptions.body);
-      revision.contents[0].parts.push({ text: `The draft below is too brief. Write a supplementary teaching section of 200–350 useful words about the named concepts on CURRENT_PAGE. Explain their mechanisms, distinctions, and significance. Do not repeat the draft or cover later pages. Put this supplementary prose in addedExplanation, with no source claims there. Return kind lesson. Draft: ${[reply.answer, reply.addedExplanation].filter(Boolean).join(' ').slice(0, 4500)}` });
+    let materialForCitation=material;
+    let reply;
+    try { reply=JSON.parse(output ?? ''); } catch { reply=null; }
+    const grounded=groundedReply(reply,material,lessonPage,visualBytes);
+    const checkMode=process.env.GEMINI_VERIFY_MODE?.trim() || 'balanced';
+    const wantsAudit=checkMode!=='off' && (checkMode==='always' || pace==='deep' || (checkMode==='balanced' && pace!=='accelerated'));
+    const needsAudit=!validReply(reply) || (!outside && !grounded) || (!outside && reply?.kind==='unsupported' && passages.length>0) || (wantsAudit && ['lesson','answer'].includes(reply?.kind));
+    if(needsAudit) {
+      // One bounded second pass. It receives the original evidence, not just the draft.
+      // For unsupported/uncited answers, expand retrieval with the topic and follow-up history.
+      let reviewMaterial=material;
+      if(!outside && (!grounded || reply?.kind==='unsupported') && passages.length) {
+        const retry=await retrieve(passages,{question:[data.message,current?.title].filter(Boolean).join(' '),context,extraQueries:[...extraQueries,current?.description||''].filter(Boolean),apiKey,embeddingModel,limit:14});
+        const union=[...(material||[]),...retry];
+        const seen=new Set();
+        reviewMaterial=union.filter(p=>{const key=p.id||[p.materialId,p.page,p.label,p.text].join(':');if(seen.has(key))return false;seen.add(key);return true;}).slice(0,16);
+      }
       try {
-        let expandedResponse;
-        for (let attempt = 0; attempt < 2; attempt++) {
-          expandedResponse = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-            ...requestOptions,
-            body: JSON.stringify(revision),
-            signal: AbortSignal.timeout(40_000),
-          });
-          if (![502, 503, 504].includes(expandedResponse.status) || attempt === 1) break;
-          await expandedResponse.body?.cancel();
-          await new Promise((resolve) => setTimeout(resolve, 900));
-        }
-        if (expandedResponse.ok) {
-          const expandedBody = await expandedResponse.json();
-          const expandedText = expandedBody.candidates?.[0]?.content?.parts?.filter((part) => !part.thought).map((part) => part.text ?? '').join('');
-          const expanded = JSON.parse(expandedText ?? '');
-          const extra = typeof expanded.addedExplanation === 'string' && expanded.addedExplanation.trim().length > 250
-            ? expanded.addedExplanation.trim() : expanded.answer?.trim();
-          if (expanded.kind === 'lesson' && typeof extra === 'string' && extra.length > 250 && ![reply.answer, reply.addedExplanation].filter(Boolean).join(' ').includes(extra)) {
-            reply.addedExplanation = [reply.addedExplanation, extra].filter(Boolean).join('\n\n');
+        const revision=JSON.parse(requestOptions.body);
+        const original=JSON.parse(revision.contents[0].parts[0].text);
+        revision.contents[0].parts[0].text=JSON.stringify({...original,NOTEBOOK_SOURCE:reviewMaterial});
+        revision.contents[0].parts.push({text:JSON.stringify({task:'Review and repair the draft, then return a complete replacement using the same response schema. Independently compare the draft with every meaningful CURRENT_PAGE element for lessons; for answers check every subquestion, evidence, correctness of calculations, examples, and logical gaps. Fix missing content, hallucinations, vague explanations and inaccurate citations. Preserve valid material, distinguish added background, and do not invent content. If the draft is already correct, retain it. If genuinely unsupported, return unsupported. Never use word count alone as a quality measure.',draft:validReply(reply)?reply:null})});
+        const auditModel=process.env.GEMINI_VERIFY_MODEL?.trim() || model;
+        delete revision.generationConfig.thinkingConfig;
+        Object.assign(revision.generationConfig,thinkingConfig(auditModel,pace));
+        const audited=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(auditModel)+':generateContent',{
+          ...requestOptions,body:JSON.stringify(revision),signal:AbortSignal.timeout(35_000)
+        });
+        if(audited.ok){
+          const auditBody=await audited.json();
+          const raw=auditBody.candidates?.[0]?.content?.parts?.filter(p=>!p.thought).map(p=>p.text||'').join('');
+          const repaired=JSON.parse(raw||'');
+          if(validReply(repaired) && (outside || groundedReply(repaired,reviewMaterial,lessonPage,visualBytes)) &&
+             (!validReply(reply) || !grounded || repaired.kind===reply.kind || (reply.kind==='unsupported' && ['answer','lesson','unsupported'].includes(repaired.kind)))){
+            reply=repaired;
+            materialForCitation=reviewMaterial;
           }
         }
-      } catch {
-        // Keep the first grounded reply if expansion fails.
-      }
+      } catch { /* A failed optional review never destroys an otherwise valid draft. */ }
     }
-    if (!responseJsonSchema.properties.kind.enum.includes(reply?.kind) || typeof reply.answer !== 'string' || typeof reply.quote !== 'string') {
-      throw new Error('Invalid response');
-    }
-    const quote = reply.quote.trim();
-    const cited = quote && material?.find((passage) => passage.text.includes(quote));
-    if (!reply.answer.trim()) throw new Error('Empty answer');
+    if(!validReply(reply)) throw new Error('Invalid response');
+    const quote=reply.quote.trim();
+    const cited=findCitation(reply,materialForCitation,lessonPage);
     const answer = [reply.answer.trim(), reply.addedExplanation?.trim() ? `## Added explanation\n${reply.addedExplanation.trim()}` : ''].filter(Boolean).join('\n\n');
     if (outside) return send(response, 200, { answer, outside: true });
     if (['conversation', 'setup'].includes(reply.kind) && !quote) return send(response, 200, { answer });
     const visualPage = reply.kind === 'lesson' ? lessonPage : cited;
     const visual = visualPage?.visualStored && ['pdf', 'png', 'jpg', 'jpeg', 'webp'].includes(visualPage.type)
       ? { materialId: visualPage.materialId, page: visualPage.page, type: visualPage.type, label: visualPage.label } : null;
-    if (['lesson', 'answer'].includes(reply.kind) && cited && (reply.kind !== 'lesson' || (lessonPage && cited.label === lessonPage.label))) {
+    if (['lesson', 'answer'].includes(reply.kind) && cited && (reply.kind !== 'lesson' || (lessonPage && cited === lessonPage))) {
       return send(response, 200, { answer, evidence: { label: cited.label, quote }, lesson: reply.kind === 'lesson', visual });
     }
     if (reply.kind === 'lesson' && lessonPage && !lessonPage.text.trim() && visualBytes && !quote) {
