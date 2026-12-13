@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: learn-ai-tutor
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.mjs
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.16.0
+      - key: GEMINI_API_KEY
+        sync: false

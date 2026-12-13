@@ -1,3 +1,4 @@
+import { allowed } from './deployment.mjs';
 import { createHash } from 'node:crypto';
 import { getMaterials, getVisualBytes } from './materials.mjs';
 import { buildPassages } from './retrieval.mjs';
@@ -48,7 +49,7 @@ export async function exactDuplicates(files,selectedIds,existingIds,getBytes){
 export async function handlePlan(request,response,port){
   const host=request.headers.host;
   if(request.method!=='POST')return send(response,405,{error:'Use POST to create a plan.'});
-  if(!['127.0.0.1:'+port,'localhost:'+port].includes(host)||request.headers.origin!=='http://'+host)return send(response,403,{error:'Open the local app to create a plan.'});
+  if(!allowed(request,port))return send(response,403,{error:'Open the local app to create a plan.'});
   let data;
   try{data=await readPayload(request);}catch{return send(response,400,{error:'Invalid plan request.'});}
   if(!data||typeof data.notebookId!=='string'||!/^[a-zA-Z0-9_-]{1,80}$/.test(data.notebookId)||!['en','hi'].includes(data.language))return send(response,400,{error:'Invalid notebook or language.'});

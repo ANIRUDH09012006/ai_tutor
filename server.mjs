@@ -1,3 +1,4 @@
+import { hosted, withSession } from './deployment.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, relative, isAbsolute } from 'node:path';
@@ -21,9 +22,13 @@ const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=
 const server = createServer(async (request, response) => {
   try {
     const requestPath = decodeURIComponent((request.url || '/').split('?')[0]);
-    if (requestPath === '/api/chat') return await handleChat(request, response, port);
-    if (requestPath === '/api/plan') return await handlePlan(request, response, port);
-    if (requestPath.startsWith('/api/notebooks/')) return await handleMaterials(request, response, port, requestPath);
+    if(requestPath==='/health'){response.writeHead(200,{'content-type':'text/plain'});return response.end('ok');}
+    if(requestPath.startsWith('/api/'))return await withSession(request,response,port,async()=>{
+      if(requestPath==='/api/chat')return handleChat(request,response,port);
+      if(requestPath==='/api/plan')return handlePlan(request,response,port);
+      if(requestPath.startsWith('/api/notebooks/'))return handleMaterials(request,response,port,requestPath);
+      response.writeHead(404);response.end('Not found');
+    });
     // Serve only the locally installed PDF.js runtime and its rendering assets.
     const pdfAsset=requestPath.match(/^\/_tutor\/pdfjs\/(build\/pdf(?:\.worker)?\.mjs|(?:cmaps|standard_fonts|wasm)\/[A-Za-z0-9_.-]+)$/);
     if(pdfAsset){
@@ -54,8 +59,9 @@ const server = createServer(async (request, response) => {
       ].join('');
       if (assets) body = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, assets + '</head>') : assets + html;
     }
-    response.writeHead(200, { 'content-type': types[extname(filePath)] || 'application/octet-stream', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' });
-    response.end(body);
+    const deliver=()=>{response.writeHead(200, { 'content-type': types[extname(filePath)] || 'application/octet-stream', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' });response.end(body);};
+    if(hosted&&assetPath==='index.html')return await withSession(request,response,port,deliver);
+    deliver();
   } catch {
     response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
     response.end('Not found');
@@ -67,4 +73,4 @@ server.on('error', (error) => {
   if (error.code === 'EADDRINUSE') console.error(`Port ${port} is already in use. Close the other preview or set PORT to a different port.`);
   process.exitCode = 1;
 });
-server.listen(port, '127.0.0.1', () => console.log(`Learn local workspace: http://127.0.0.1:${port}/\nKeep this terminal open. Press Ctrl+C to stop.`));
+server.listen(port, hosted?'0.0.0.0':'127.0.0.1', () => console.log(`Learn local workspace: http://127.0.0.1:${port}/\nKeep this terminal open. Press Ctrl+C to stop.`));

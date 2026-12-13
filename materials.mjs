@@ -1,13 +1,14 @@
+import { allowed, hosted, scopedId } from './deployment.mjs';
 import { mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { lookup } from 'node:dns/promises';
 import { spawn } from 'node:child_process';
 
-const directory = fileURLToPath(new URL('./data/materials/', import.meta.url));
+const directory = process.env.LEARN_DATA_DIR || fileURLToPath(new URL('./data/materials/', import.meta.url));
 const validId = (id) => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(id);
-const pathFor = (id) => join(directory, `${id}.json`);
-const binaryPath = (id, materialId) => join(directory, `${id}-${materialId}.bin`);
+const pathFor = (id) => join(directory, `${scopedId(id)}.json`);
+const binaryPath = (id, materialId) => join(directory, `${scopedId(id)}-${materialId}.bin`);
 const send = (response, status, payload) => {
   response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
   response.end(JSON.stringify(payload));
@@ -99,7 +100,7 @@ async function websiteText(address) {
 
 export async function handleMaterials(request, response, port, requestPath) {
   const host = request.headers.host;
-  if (![ `127.0.0.1:${port}`, `localhost:${port}` ].includes(host) || (request.method !== 'GET' && request.headers.origin !== `http://${host}`)) return send(response, 403, { error: 'Open the local app to manage materials.' });
+  if (!allowed(request,port)) return send(response, 403, { error: 'Open the local app to manage materials.' });
   const match = /^\/api\/notebooks\/([a-zA-Z0-9_-]{1,80})\/materials$/.exec(requestPath);
   const deletion = /^\/api\/notebooks\/([a-zA-Z0-9_-]{1,80})$/.exec(requestPath);
   const visual = /^\/api\/notebooks\/([a-zA-Z0-9_-]{1,80})\/visual\/([a-f0-9-]{36})$/.exec(requestPath);
@@ -150,8 +151,10 @@ export async function handleMaterials(request, response, port, requestPath) {
         if (item.type === 'png' && !magic.startsWith('89504e470d0a1a0a')) return send(response, 400, { error: 'Invalid PNG.' });
         if (['jpg', 'jpeg'].includes(item.type) && !magic.startsWith('ffd8ff')) return send(response, 400, { error: 'Invalid JPEG.' });
         if (item.type === 'webp' && !(buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP')) return send(response, 400, { error: 'Invalid WebP.' });
+        if(hosted&&item.type==='docx')return send(response,400,{error:'Word import is disabled in the public demo. Convert to PDF or text.'});
         pages = item.type === 'docx' ? [{ page: 1, text: await wordText(buffer) }] : await visualPages(buffer, item.type === 'pdf' ? 'application/pdf' : item.type === 'png' ? 'image/png' : item.type === 'webp' ? 'image/webp' : 'image/jpeg');
       } else if (item.type === 'url') {
+        if(hosted)return send(response,400,{error:'Website import is disabled in the public demo. Upload a document or text instead.'});
         pages = [{ page: 1, text: await websiteText(item.content) }];
       } else {
         if (item.content.length > 500_000 || !item.content.trim()) return send(response, 400, { error: 'Notes must contain text and be under 500,000 characters.' });

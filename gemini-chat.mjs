@@ -1,3 +1,4 @@
+import { allowed } from './deployment.mjs';
 import { providers, generate } from './ai-providers.mjs';
 import { detectIntent, isLessonIntent, contextualQuery, intentPrompt } from './dist/learn-intent.mjs';
 import { getMaterials, getVisualBytes } from './materials.mjs';
@@ -48,7 +49,7 @@ export async function handleChat(request, response, port) {
   const localOrigin = `http://${request.headers.host}`;
   const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
   if (request.method !== 'POST') return send(response, 405, { error: 'Use POST for chat.' });
-  if (!hosts.includes(request.headers.host) || request.headers.origin !== localOrigin) {
+  if (!allowed(request,port)) {
     return send(response, 403, { error: 'Open the app from its local server to use chat.' });
   }
   if (request.headers['content-type']?.split(';')[0] !== 'application/json') {
