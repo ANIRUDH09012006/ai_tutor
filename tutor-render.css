@@ -1,0 +1,16 @@
+/* Scoped to confirmed tutor replies; inherits the existing theme. */
+.vt-formatted { font: inherit; color: inherit; line-height: 1.65; overflow-wrap: anywhere; }
+.vt-formatted p { margin: .5em 0 .9em; white-space: normal; }
+.vt-formatted h2,.vt-formatted h3,.vt-formatted h4,.vt-formatted h5 { font: inherit; font-size: 1.05em; font-weight: 700; line-height: 1.4; margin: 1.15em 0 .45em; }
+.vt-formatted h3 { font-size: 1.12em; }
+.vt-formatted strong { font-weight: 700; color: inherit; }
+.vt-formatted ul,.vt-formatted ol { margin: .45em 0 .9em; padding-inline-start: 1.6em; list-style-position: outside; }
+.vt-formatted ul { list-style-type: disc; }
+.vt-formatted ol { list-style-type: decimal; }
+.vt-formatted li { display: list-item; margin: .35em 0; }
+.vt-formatted math { font-size: 1.07em; }
+.vt-formatted .vt-equation { overflow-x: auto; padding: .65em .3em; margin: .6em 0; text-align: center; border-radius: .4em; background: rgba(127,127,127,.08); }
+.vt-formatted pre { white-space: pre; overflow-x: auto; padding: .65em; background: rgba(127,127,127,.12); border-radius: .4em; }
+.vt-formatted code { font-family: ui-monospace, monospace; }
+.vt-formatted.vt-inline { display: inline; }
+.vt-math-fallback { white-space: pre-wrap; }

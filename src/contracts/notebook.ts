@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const notebookId = z.string().uuid();
-export const pace = z.enum(['accelerated', 'balanced', 'deep']);
+export const pace = z.enum(['beginner', 'accelerated', 'balanced', 'deep']);
 export const language = z.enum(['en', 'hi']);
 export const notebookCreate = z.object({
   title: z.string().trim().min(1).max(120),

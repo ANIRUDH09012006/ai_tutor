@@ -1,11 +1,44 @@
-# Veritas Tutor
+# Learn — source-grounded AI study workspace
 
-This folder contains the first local product slice for Veritas Tutor, a source-grounded learning workspace. Run `npm run dev` to serve the prototype through Node's built-in HTTP server, or open `dist/index.html` directly.
+Learn turns course materials into a guided notebook. The main tutor teaches from uploaded sources, shows the relevant PDF page, and cites the passage it used. A separate **Explore Deeper** chat lets learners ask follow-up questions without interrupting the lesson. Each notebook keeps its own materials, study plan, conversation, and progress.
 
-On Windows, double-click `Start-Veritas.cmd` to run the Node preview in a terminal that stays open and open the browser at port 4180. Refresh once if the browser loads before the server starts. Startup errors remain visible in the terminal. Automated preview access from the agent environment has not been verified in the user's browser; an internal HTTP 200 does not establish that it is reachable there.
+## Run locally
 
-The local preview includes live Gemini replies in both chat panes and starts in dark mode. Each notebook can import PDF, Word (.docx), PNG, JPEG, WebP, TXT, Markdown, and public HTTPS webpages through **Materials**. PDF and image reading uses Gemini; Word extraction uses the installed Python standard library. Imported text and the original PDF or image are stored locally in `data/materials/`. The original page is shown with a lesson when available. Older PDFs imported before visual storage must be uploaded again to show their pages. The main tutor teaches one page at a time, marks closely related background as added explanation, and displays a source quote. **Notes** opens readable extracted notes beside the main tutor. Deleting a notebook removes its local materials and chat history. Course plans are generated through **Make study plan** in Course Progress and saved by the learner before teaching begins. The side chat's **Beyond my material** mode can use Gemini's model knowledge. Grading integrations remain pending.
+1. Install Node.js 22 or newer.
+2. In this repository, run `npm install`.
+3. Copy `.env.example` to `.env.local` and set `GEMINI_API_KEY` to your own Gemini API key. Never commit this file.
+4. Run `npm run dev` and open <http://127.0.0.1:4173/>.
 
-To enable live chat, set `GEMINI_API_KEY` in the private `.env.local` file next to `server.mjs` and restart Node. Set `GEMINI_TEXT_MODEL` to override the default or `GEMINI_LESSON_MODEL` to choose a separate model for the main tutor. Chat requests send the current question, recent conversation, the current page, and selected source passages to Gemini. The original PDF or image is also sent when available. Keep the key private.
+The server reads `PORT` when supplied. The app stores notebook material locally in `data/materials/`; browser notebook state also lives in local storage. A fresh browser or server does not inherit another user's notebooks. Local files and browser data are not a durable multi-user deployment database.
 
-See `docs/BUILD-STATUS.md` and `docs/FEATURE-STATUS.md` for the exact implementation state. The full engineering specification is in the sibling `../veritas-build-spec` directory.
+## What you can demonstrate
+
+- Create and search independent notebooks, and see progress on the library cards.
+- Add PDF, Word (`.docx`), PNG, JPEG, WebP, TXT, Markdown, and public HTTPS pages through **Materials**.
+- Generate and save a source-linked study plan. New materials extend the existing plan while retaining recorded progress.
+- Teach one source page at a time in the **Main Tutor**, with a page citation and the original PDF visible beside the lesson.
+- Open **Notes** for uploaded material, or use **Explore Deeper** for a separate follow-up conversation. The side chat offers *From my material* and *Beyond my material* modes.
+- Track pages studied and practice progress, confirm understanding, or request another explanation.
+- Use dark mode, full screen, resizable panes, and browser-supported voice input.
+
+The interface and source extraction can be tried without an API key, but live AI replies and plan generation require a configured provider and its available quota. Model responses may be incomplete or incorrect; citations let learners check the original source. See `docs/FEATURE-STATUS.md` for implementation limits.
+
+## How AI is used
+
+The Node server in `server.mjs` routes chat, material extraction, and planning requests to Gemini through `gemini-chat.mjs`, `materials.mjs`, and `plan.mjs`. For a lesson, Learn retains the active notebook and page, retrieves relevant source passages with lexical search and optional embeddings, sends bounded context to the model, and checks the generated response before display. The original page stays primary evidence for page-by-page teaching. If embeddings are unavailable, retrieval falls back to lexical search. Source quotes and page links are shown in the interface. These checks improve grounding but cannot guarantee complete coverage or factual accuracy.
+
+## Tests
+
+Run the dependency-free checks with:
+
+```sh
+node --test tests/unit/*.test.mjs
+```
+
+## Demo and submission
+
+The [100-second narrated demo](demo/Learn-demo.mp4) shows the running app, saved roadmap, supported uploads, lesson beside its source diagram, side chat, and progress check. The submission track is **AI for learning**.
+
+**Short description:** Students with scattered lecture slides and notes need a clear path through their course, detailed explanations, and a way to resume where they stopped. Learn creates a source-linked study plan, teaches one page at a time with the original material visible, answers follow-up questions in a separate chat, and tracks learning progress. Its retrieval and response checks help keep the main lesson grounded in the student's notes.
+
+Deployment note: `server.mjs` currently binds to localhost and stores uploads on the server filesystem. A public deployment requires a persistent storage design and a configured server-side API key; publishing static files alone will not provide a working tutor.

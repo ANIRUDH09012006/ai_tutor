@@ -7,7 +7,15 @@ coverage/
 playwright-report/
 test-results/
 data/
-dist/
+dist/*
+!dist/index.html
+!dist/app.js
+!dist/styles.css
+!dist/learn.css
+!dist/learn-ui.mjs
+!dist/learn-progress.mjs
+!dist/learn-pdf.mjs
 *.log
 *.tsbuildinfo
 .vercel/
+!dist/learn-intent.mjs

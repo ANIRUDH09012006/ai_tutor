@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-learn-native>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#f7f8fa" />
+  <title>Learn — Your study workspace</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="/_tutor/format.css" />
+  <link rel="stylesheet" href="./learn.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <header class="topbar" id="siteHeader">
+      <div class="brand-lockup">
+        <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M5 7.5c5-1 8.5.5 11 3v15c-2.5-2.5-6-4-11-3V7.5Zm22 0c-5-1-8.5.5-11 3v15c2.5-2.5 6-4 11-3V7.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 13c1.5 0 2.8.4 4 1.1M9 17c1.5 0 2.8.4 4 1.1M23 13c-1.5 0-2.8.4-4 1.1M23 17c-1.5 0-2.8.4-4 1.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></div>
+        <div><div class="brand-name">Learn</div><div class="brand-sub">Study workspace</div></div>
+      </div>
+      <div class="topbar-actions">
+        <span id="demoBadge" class="demo-badge"><span aria-hidden="true"></span> Local workspace</span>
+        <button type="button" id="themeButton" class="icon-button" aria-label="Switch to light mode" title="Switch to light mode">☀</button>
+      </div>
+    </header>
+
+    <main>
+      <section id="library" class="library" aria-labelledby="libraryTitle">
+        <div class="library-hero">
+          <div class="library-intro"><span class="eyebrow hero-eyebrow">YOUR LEARNING SPACE</span><h1 id="libraryTitle" tabindex="-1">Your next idea<br class="hero-break" /> starts here.</h1><p>Bring your course materials into one place. Study with a tutor, explore questions, and pick up where you left off.</p><button class="primary-button library-create" id="newNotebook">New notebook</button></div>
+          <div class="library-illustration" aria-hidden="true"><div class="illustration-paper paper-back"></div><div class="illustration-paper paper-front"><div class="illustration-document"><span></span><span></span><span></span><span></span></div><div class="illustration-equation">∫ f(x) dx</div><div class="illustration-rule"></div></div><div class="illustration-callout"><span class="illustration-check">✓</span><div><strong>Make it click.</strong><small>One concept at a time.</small></div></div></div>
+        </div>
+        <div class="library-heading"><div><h2>Your notebooks</h2><p id="notebookCount"></p></div><label class="library-search"><span class="sr-only">Search notebooks</span><input type="search" id="librarySearch" placeholder="Find a notebook…" /></label></div>
+        <div class="notebook-grid" id="notebookGrid"></div>
+      </section>
+      <section class="main-area" id="notebookWorkspace" hidden aria-label="Notebook workspace">
+        <header class="desk-bar" aria-label="Notebook and learning desk controls">
+          <div class="desk-identity">
+            <button type="button" id="backToLibrary" class="secondary-button desk-back" aria-label="All notebooks" title="All notebooks"><span class="sr-only">All notebooks</span></button>
+            <div class="desk-wordmark" aria-hidden="true">Learn<span></span></div>
+            <div class="notebook-heading"><h1 id="notebookTitle" tabindex="-1">Notebook</h1></div>
+          </div>
+          <details id="progressDetails" class="desk-progress">
+            <summary aria-label="Course progress details" title="Show course progress details">
+              <span class="desk-progress-label">Progress</span><div class="progress-track"><div id="progressFill" class="progress-fill" style="width:0%"></div></div><strong id="overallProgress">0%</strong><span class="desk-chevron" aria-hidden="true">⌄</span>
+            </summary>
+            <div class="desk-popover" aria-label="Course progress">
+              <strong class="popover-title">Course progress</strong>
+              <p id="progressStatus">Loading notebook…</p>
+              <div class="desk-metrics"><div><b id="theoryCount">0/0</b><span id="theoryLabel">pages studied</span></div><div><b id="practiceCount">0/0</b><span>practice complete</span></div><div><b id="masteryCount">0</b><span>demonstrated</span></div></div>
+              <button class="secondary-button" id="plannerButton">Review existing plan</button>
+              <p class="plan-update-status" id="planUpdateStatus" role="status" hidden></p><details><summary>Learning analytics &amp; AI diagnostics</summary><p id="learningAnalytics"></p><pre id="aiDiagnostics" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;max-height:240px;overflow:auto"></pre></details>
+            </div>
+          </details>
+          <div class="desk-tools">
+            <button class="primary-button" id="makePlanButton">Study plan</button>
+            <button type="button" id="materialsButton" class="secondary-button">Materials <span id="materialCount">0</span></button>
+            <button type="button" id="pdfToggle" class="secondary-button" aria-controls="pdfPane" aria-expanded="false" disabled>Show PDF</button>
+            <button type="button" id="notesPaneButton" class="secondary-button" aria-pressed="false" aria-controls="notesPane sideChatPane">Notes</button>
+            <label class="desk-language"><span class="sr-only">Language</span><select id="languageSelect" aria-label="Tutor language"><option value="en" selected>English</option><option value="hi">हिन्दी</option></select></label>
+            <button type="button" id="deskThemeButton" class="icon-button desk-theme" aria-label="Switch to dark mode" title="Switch to dark mode">☾</button>
+            <button type="button" class="secondary-button desk-fullscreen" id="focusButton" aria-label="Enter full screen" title="Enter full screen"><span class="sr-only">Full screen</span></button>
+            <button type="button" id="deleteNotebook" class="danger-button direct-delete" aria-label="Delete this notebook" title="Delete notebook">Delete</button>
+          </div>
+        </header>
+        <section class="split-workspace" id="splitWorkspace">
+          <article class="chat-pane main-chat">
+            <div class="pane-header"><div><span class="pane-kicker">MAIN TUTOR</span><h2 id="topicTitle">Study your material</h2></div><div class="pane-header-actions" id="sourceActions"><span class="source-chip">⌁ 3 sources</span><button class="icon-button small" id="sourceButton" aria-label="View sources" title="View sources">⌕</button></div></div>
+            <div class="chat-scroll" id="mainMessages" tabindex="0" role="region" aria-label="Main tutor conversation">
+              <div class="checkpoint" id="checkpoint"><div class="checkpoint-question"><span class="checkpoint-icon">✓</span><div><strong>Do you understand this page?</strong></div></div><div class="checkpoint-actions"><button class="checkpoint-button next" data-action="next">Yes</button><button class="checkpoint-button again" data-action="again">No, explain again</button></div><div class="checkpoint-feedback" id="checkpointFeedback"></div></div>
+            </div>
+            <div class="composer"><textarea id="mainInput" maxlength="2000" aria-label="Message the main tutor" placeholder="Ask about the material…" rows="1"></textarea><button type="button" class="mic-button" id="mainMic" aria-label="Dictate message to main tutor" title="Voice input" aria-pressed="false">🎙</button><button class="send-button" id="mainSend" aria-label="Send to main tutor">↑</button></div>
+          </article>
+
+          <div id="columnSplitter" class="learn-splitter vertical" role="separator" tabindex="0" aria-label="Resize main tutor and right workspace" aria-orientation="vertical" aria-controls="rightWorkspace" aria-valuemin="30" aria-valuemax="75" aria-valuenow="58"></div>
+          <div id="rightWorkspace" class="right-workspace">
+            <article id="pdfPane" class="chat-pane pdf-pane" hidden>
+              <div class="pane-header pdf-header"><div class="pdf-title"><span class="pane-kicker">SOURCE DOCUMENT</span><h2 id="pdfPageTitle">Current page</h2></div><div class="pane-header-actions"><a class="source-open" id="pdfExternal" target="_blank" rel="noopener">Open</a><button type="button" id="pdfClose" class="icon-button" aria-label="Close PDF viewer">×</button></div></div>
+              <div id="pdfContent" class="pdf-content" tabindex="0" aria-label="Source document pages"></div>
+            </article>
+            <div id="rowSplitter" class="learn-splitter horizontal" role="separator" tabindex="0" aria-label="Resize PDF and Explore Deeper" aria-orientation="horizontal" aria-controls="sideChatPane" aria-valuemin="25" aria-valuemax="75" aria-valuenow="48" hidden></div>
+          <article class="chat-pane side-chat" id="sideChatPane">
+            <div class="pane-header side-header"><div><span class="pane-kicker">EXPLORE DEEPER</span><h2>Ask anything</h2></div></div>
+            <div class="mode-switch" role="group" aria-label="Exploration mode"><button class="mode-tab active" data-mode="material">From my material</button><button class="mode-tab" data-mode="beyond">Beyond my material</button></div>
+            <div class="chat-scroll side-scroll" id="sideMessages" tabindex="0" role="region" aria-label="Side tutor conversation"></div>
+            <div class="composer"><textarea id="sideInput" maxlength="2000" aria-label="Message the side tutor" placeholder="Explore a question…" rows="1"></textarea><button type="button" class="mic-button" id="sideMic" aria-label="Dictate message to side tutor" title="Voice input" aria-pressed="false">🎙</button><button class="send-button side-send" id="sideSend" aria-label="Send to side tutor">↑</button></div>
+          </article>
+          <article class="chat-pane notes-pane" id="notesPane" hidden><div class="pane-header"><div><span class="pane-kicker">YOUR MATERIAL</span><h2>Uploaded notes</h2></div><button type="button" class="icon-button" id="closeNotesPane" aria-label="Close notes">×</button></div><div class="chat-scroll" id="notesContent"></div><div class="notes-footer"><button type="button" class="secondary-button" id="addNotesFromPane">Add material</button></div></article>
+          </div>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="planDialog" class="modal"><div class="modal-header"><div><span class="eyebrow">COURSE ROADMAP</span><h2>Your learning plan</h2></div><button class="icon-button" data-close="planDialog">×</button></div><p class="modal-intro" id="planIntro">The plan is generated from your uploaded materials and extended as you add new sources. Previously studied pages are preserved.</p><div class="roadmap" id="roadmap"></div><div class="modal-footer"><span class="tiny-status" id="planStatus">Plan is not saved yet.</span><button class="primary-button" id="savePlanButton">Save plan and begin</button></div></dialog>
+
+  <dialog id="sourceDialog" class="modal"><div class="modal-header"><div><span class="eyebrow">SOURCE VIEWER</span><h2>Lecture 02 · p. 4</h2></div><button class="icon-button" data-close="sourceDialog">×</button></div><div class="source-page"><div class="page-number">04</div><h3>The derivative</h3><p>The derivative gives the slope of a curve at a point. It describes the instantaneous rate of change of the function and can be used to model motion, growth, and optimisation.</p><div class="source-highlight">“The derivative gives the slope of a curve at a point.”</div><p class="muted">This passage supports the current explanation and is mapped to source unit U-02-04.</p></div></dialog>
+
+  <dialog id="newNotebookDialog" class="modal small-modal"><div class="modal-header"><div><span class="eyebrow">NEW NOTEBOOK</span><h2>Start a focused space</h2></div><button class="icon-button" data-close="newNotebookDialog">×</button></div><label class="field-label">Notebook name<input id="newNotebookName" placeholder="e.g. Physics midterm" /></label><label class="field-label">What are you studying?<textarea id="newNotebookGoal" placeholder="A short goal helps create a useful roadmap." rows="3"></textarea></label><div class="modal-footer"><span></span><button class="primary-button" id="createNotebook">Create draft notebook</button></div></dialog>
+
+  <dialog id="materialsDialog" class="modal"><div class="modal-header"><div><span class="eyebrow">NOTEBOOK SOURCES</span><h2>Study materials</h2></div><button class="icon-button" data-close="materialsDialog">×</button></div><div class="materials-content"><p>Add PDF, Word, image, TXT, or Markdown files, or import a public website. The main tutor cites passages it uses.</p><label class="upload-label">Choose files<input id="materialFiles" type="file" accept=".pdf,.docx,.png,.jpg,.jpeg,.webp,.txt,.md,application/pdf,image/*" multiple /></label><div class="url-import"><input id="websiteUrl" type="url" placeholder="https://example.com/article" aria-label="Website URL" /><button type="button" class="secondary-button" id="importWebsite">Import website</button></div><p id="uploadStatus" role="status"></p><div id="materialsList"></div></div><div class="modal-footer"><span></span><button class="primary-button" data-close="materialsDialog">Done</button></div></dialog>
+
+  <div class="sr-only" id="voiceStatus" role="status" aria-live="polite"></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
