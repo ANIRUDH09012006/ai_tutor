@@ -127,7 +127,7 @@ For a specific course question, answer in depth using relevant NOTEBOOK_SOURCE i
       redirect: 'error',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: `${instructions}\n${teachingUpgrade}\nReply in ${language}. Use readable Markdown headings, equations and code blocks where useful.` }] },
+        systemInstruction: { parts: [{ text: `${instructions}\n${teachingUpgrade}\nReply in ${language}. Follow the numbered-heading, bullet, bold and LaTeX formatting rules above in both answer and addedExplanation.` }] },
         contents: [{ role: 'user', parts: requestParts }],
         generationConfig: { responseMimeType: 'application/json', responseJsonSchema, maxOutputTokens: pace === 'deep' ? 12000 : 8000, ...thinkingConfig(model, pace) },
       }),
@@ -170,7 +170,7 @@ For a specific course question, answer in depth using relevant NOTEBOOK_SOURCE i
         const revision=JSON.parse(requestOptions.body);
         const original=JSON.parse(revision.contents[0].parts[0].text);
         revision.contents[0].parts[0].text=JSON.stringify({...original,NOTEBOOK_SOURCE:reviewMaterial});
-        revision.contents[0].parts.push({text:JSON.stringify({task:'Review and repair the draft, then return a complete replacement using the same response schema. Independently compare the draft with every meaningful CURRENT_PAGE element for lessons; for answers check every subquestion, evidence, correctness of calculations, examples, and logical gaps. Fix missing content, hallucinations, vague explanations and inaccurate citations. Preserve valid material, distinguish added background, and do not invent content. If the draft is already correct, retain it. If genuinely unsupported, return unsupported. Never use word count alone as a quality measure.',draft:validReply(reply)?reply:null})});
+        revision.contents[0].parts.push({text:JSON.stringify({task:'Review and repair the draft, then return a complete replacement using the same response schema. Independently compare the draft with every meaningful CURRENT_PAGE element for lessons; for answers check every subquestion, evidence, correctness of calculations, examples, and logical gaps. Fix missing content, hallucinations, vague explanations and inaccurate citations. Preserve valid material, distinguish added background, and do not invent content. Keep numbered concept headings, readable bullets, bold key terms, and proper LaTeX fractions, subscripts and superscripts. If the draft is already correct, retain it. If genuinely unsupported, return unsupported. Never use word count alone as a quality measure.',draft:validReply(reply)?reply:null})});
         const auditModel=process.env.GEMINI_VERIFY_MODEL?.trim() || model;
         delete revision.generationConfig.thinkingConfig;
         Object.assign(revision.generationConfig,thinkingConfig(auditModel,pace));
