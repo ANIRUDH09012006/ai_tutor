@@ -39,16 +39,15 @@
         <section class="progress-card" aria-label="Notebook progress">
           <div class="progress-heading"><div><span class="eyebrow">COURSE PROGRESS</span><strong id="overallProgress">33%</strong></div><span id="progressStatus">2 of 6 topics in motion</span></div>
           <div class="progress-track"><div id="progressFill" class="progress-fill" style="width:33%"></div></div>
-          <div class="progress-stats"><span><b id="theoryCount">2/6</b> theory covered</span><span><b id="practiceCount">4/18</b> practice complete</span><span><b id="masteryCount">1</b> demonstrated</span><button class="text-button" id="plannerButton">View full plan</button><button class="primary-button" id="makePlanButton">Make study plan</button></div>
+          <div class="progress-stats"><span><b id="theoryCount">0/0</b> <span id="theoryLabel">pages studied</span></span><span><b id="practiceCount">4/18</b> practice complete</span><span><b id="masteryCount">1</b> demonstrated</span><button class="text-button" id="plannerButton">View full plan</button><button class="primary-button" id="makePlanButton">Review study plan</button></div><p class="plan-update-status" id="planUpdateStatus" role="status" hidden></p>
         </section>
 
         <div class="learn-toolbar" aria-label="Study workspace controls">
           <div class="toolbar-title"><span class="toolbar-indicator" aria-hidden="true"></span><strong>Study workspace</strong></div>
           <div class="journey-controls">
-            <label for="paceSelect">Learning mode<select id="paceSelect"><option value="beginner">Beginner</option><option value="balanced" selected>Medium-paced</option><option value="accelerated">Quick</option><option value="deep">Deep</option></select></label>
             <label for="languageSelect">Language<select id="languageSelect"><option value="en" selected>English</option><option value="hi">हिन्दी</option></select></label>
           </div>
-          <div class="workspace-actions"><button type="button" id="pdfToggle" class="secondary-button" aria-controls="pdfPane" aria-expanded="false" disabled>Show PDF</button><button type="button" id="notesPaneButton" class="secondary-button">Notes</button><button type="button" id="resetLayout" class="secondary-button">Reset layout</button><button type="button" class="secondary-button" id="focusButton" aria-label="Enter full screen" title="Enter full screen">Full screen</button></div>
+          <div class="workspace-actions"><button type="button" id="pdfToggle" class="secondary-button" aria-controls="pdfPane" aria-expanded="false" disabled>Show PDF</button><button type="button" id="notesPaneButton" class="secondary-button" aria-pressed="false" aria-controls="notesPane sideChatPane">Notes</button><button type="button" class="secondary-button" id="focusButton" aria-label="Enter full screen" title="Enter full screen">Full screen</button></div>
         </div>
         <section class="split-workspace" id="splitWorkspace">
           <article class="chat-pane main-chat">
@@ -82,7 +81,7 @@
     </main>
   </div>
 
-  <dialog id="planDialog" class="modal"><div class="modal-header"><div><span class="eyebrow">COURSE ROADMAP</span><h2>Your learning plan</h2></div><button class="icon-button" data-close="planDialog">×</button></div><p class="modal-intro" id="planIntro">Review the plan based on your study material. The main tutor starts after you save it.</p><div class="roadmap" id="roadmap"></div><div class="modal-footer"><span class="tiny-status" id="planStatus">Plan is not saved yet.</span><button class="primary-button" id="savePlanButton">Save plan and begin</button></div></dialog>
+  <dialog id="planDialog" class="modal"><div class="modal-header"><div><span class="eyebrow">COURSE ROADMAP</span><h2>Your learning plan</h2></div><button class="icon-button" data-close="planDialog">×</button></div><p class="modal-intro" id="planIntro">The plan is generated from your uploaded materials and extended as you add new sources. Previously studied pages are preserved.</p><div class="roadmap" id="roadmap"></div><div class="modal-footer"><span class="tiny-status" id="planStatus">Plan is not saved yet.</span><button class="primary-button" id="savePlanButton">Save plan and begin</button></div></dialog>
 
   <dialog id="sourceDialog" class="modal"><div class="modal-header"><div><span class="eyebrow">SOURCE VIEWER</span><h2>Lecture 02 · p. 4</h2></div><button class="icon-button" data-close="sourceDialog">×</button></div><div class="source-page"><div class="page-number">04</div><h3>The derivative</h3><p>The derivative gives the slope of a curve at a point. It describes the instantaneous rate of change of the function and can be used to model motion, growth, and optimisation.</p><div class="source-highlight">“The derivative gives the slope of a curve at a point.”</div><p class="muted">This passage supports the current explanation and is mapped to source unit U-02-04.</p></div></dialog>
 

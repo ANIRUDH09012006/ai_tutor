@@ -1,5 +1,6 @@
 import { renderAnswer } from '/_tutor/format.mjs';
-import { bindSplitter, normalizeLayout, normalizeMode, sourceUrl, installDictation } from './learn-ui.mjs';
+import { bindSplitter, normalizeLayout, sourceUrl, installDictation } from './learn-ui.mjs';
+import { pageKey, materialPages, reconcileNotebook, studyPages, unplannedIds, applyPlanUpdate, finishPage, planWindow } from './learn-progress.mjs';
 
 (() => {
   const $ = (selector) => document.querySelector(selector);
@@ -21,6 +22,8 @@ import { bindSplitter, normalizeLayout, normalizeMode, sourceUrl, installDictati
   const notebooks = read(key, samples);
   const pending = new Map();
   const materialCache = new Map();
+  const planJobs = new Map();
+  const uploading = new Set();
   const layoutKey = 'learn-workspace-layout-v1';
   let layout = normalizeLayout(read(layoutKey, {}));
   function applyLayout() {
@@ -32,7 +35,6 @@ import { bindSplitter, normalizeLayout, normalizeMode, sourceUrl, installDictati
   }
   bindSplitter($('#columnSplitter'), $('#splitWorkspace'), 'x', 30, 75, () => layout.main, value => { layout.main = value; applyLayout(); });
   bindSplitter($('#rowSplitter'), $('#rightWorkspace'), 'y', 25, 75, () => layout.pdf, value => { layout.pdf = value; applyLayout(); });
-  $('#resetLayout').onclick = () => { layout = normalizeLayout({}); applyLayout(); };
   applyLayout();
   const themeKey = 'veritas-tutor-theme';
   function applyTheme(theme) {
@@ -96,19 +98,79 @@ import { bindSplitter, normalizeLayout, normalizeMode, sourceUrl, installDictati
   }
   $('#pdfToggle').onclick = toggleSource;
   $('#pdfClose').onclick = toggleSource;
-  const lessonPages = (book) => (materialCache.get(book.id) || []).flatMap((file) =>
-    (file.pageNumbers || Array.from({ length: file.pages }, (_, index) => index + 1))
-      .map((page) => ({ materialId: file.id, page, label: `${file.name} · p. ${page}`,
-        unreadable: !file.visualStored && file.unreadablePages?.includes(page) })));
-  const currentPage = (book) => lessonPages(book)[book.pageIndex ?? 0] ||
-    (book.id === 'calculus' && !(materialCache.get(book.id) || []).length ? { materialId: 'sample', page: 4, label: 'Lecture 02 · p. 4' } : undefined);
-  const currentTopic = (book) => book.planSaved ? book.plan?.topics[book.topicIndex ?? 0] : undefined;
-  const courseHeading = (book) => book.planSaved
-    ? currentPage(book) ? `${currentTopic(book)?.title || 'Study material'} · ${currentPage(book).label}` : 'Course complete'
-    : 'Course setup';
-  const progress = (book) => book.topics
-    ? Math.round(50 * ((book.theoryDone ?? 0) / book.topics + (book.practiceDone ?? 0) / (book.topics * 3)))
-    : 0;
+  const filesFor = book => materialCache.get(book.id)||[];
+  const lessonPages = book => studyPages(book,filesFor(book));
+  const currentPage = book => lessonPages(book)[book.pageIndex??0] ||
+    (book.id==='calculus'&&materialCache.has(book.id)&&!filesFor(book).length&&!book.sampleDone ? {materialId:'sample',page:4,label:'Lecture 02 · p. 4'} : undefined);
+  const currentTopic = book => book.planSaved ? book.plan?.topics[book.topicIndex??0] : undefined;
+  const courseHeading = book => {
+    if(!book.planSaved)return 'Course setup';
+    if(!materialCache.has(book.id))return 'Loading your study material…';
+    const page=currentPage(book);
+    if(page)return (currentTopic(book)?.title||'Study material')+' · '+page.label;
+    return unplannedIds(book,filesFor(book)).length?'Waiting for study-plan update':'Course pages complete';
+  };
+  const progress = book => {
+    const theory=book.totalPages>0 ? (book.studiedPageCount||0)/book.totalPages : (book.topics?(book.theoryDone||0)/book.topics:0);
+    const practice=book.topics?(book.practiceDone||0)/(book.topics*3):0;
+    return Math.round(50*(Math.min(1,theory)+Math.min(1,practice)));
+  };
+
+  function syncPlanButtons(){
+    if(!active)return;
+    const waiting=materialCache.has(active.id)&&unplannedIds(active,filesFor(active)).length>0;
+    const busy=planJobs.has(active.id);
+    const button=$('#makePlanButton'), review=$('#plannerButton'), status=$('#planUpdateStatus');
+    review.hidden=!active.plan||(!waiting&&!busy);
+    review.textContent='Review existing plan';
+    button.disabled=busy||uploading.has(active.id);
+    button.textContent=busy?'Updating plan…':waiting&&active.plan?'Retry plan update':active.plan?'Review study plan':'Generate study plan';
+    const message=busy?'Generating only the new material’s study plan. Existing progress is safe.':active.planError?active.planError:waiting?'New materials are waiting to be added to the study plan.':'';
+    status.textContent=message;status.hidden=!message;
+  }
+
+  async function ensurePlan(book,{manual=false}={}){
+    if(planJobs.has(book.id))return planJobs.get(book.id);
+    if(!materialCache.has(book.id))return;
+    if(!unplannedIds(book,filesFor(book)).length&&!(manual&&!book.plan&&book.id==='calculus'&&!filesFor(book).length))return;
+    const task=(async()=>{
+      try{
+        // Snapshot only new IDs. A later upload may add another iteration.
+        do{
+          if(!notebooks.includes(book))return;
+          const files=filesFor(book), ids=unplannedIds(book,files);
+          const previousTopics=(book.plan?.topics||[]).slice(-100).map(({title,description,source})=>({title,description:String(description||'').slice(0,400),source}));
+          const done=new Set(book.completedPages||[]);
+          const completedSources=materialPages(files).filter(p=>done.has(pageKey(p))).map(p=>p.label).slice(-250);
+          const payload={notebookId:book.id,language:book.language||'en',goal:book.goal||'',materialIds:ids,existingMaterialIds:book.plannedMaterialIds||[],previousTopics,completedSources};
+          if(!ids.length&&manual&&!book.plan&&book.id==='calculus')delete payload.materialIds;
+          const response=await fetch('./api/plan',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+          const data=await response.json();
+          if(!response.ok)throw new Error(data.error||'Could not update study plan.');
+          if(!notebooks.includes(book))return;
+          const latest=filesFor(book);
+          if(ids.some(id=>!latest.some(file=>file.id===id)))continue;
+          applyPlanUpdate(book,data,latest);
+          delete book.planError;
+          save();
+          if(active===book){
+            renderMainIntro();renderProgress();
+            if($('#planDialog').open)renderPlanDialog();
+          }
+        }while(unplannedIds(book,filesFor(book)).length);
+      }catch(error){
+        book.planError='Study plan update failed: '+error.message+' Your existing plan and progress were preserved. Use Retry plan update.';
+        save();
+        if(manual)alert(book.planError);
+      }
+    })();
+    planJobs.set(book.id,task);
+    if(active===book)syncPlanButtons();
+    try{await task;}finally{
+      planJobs.delete(book.id);
+      if(active===book){syncPlanButtons();renderProgress();}
+    }
+  }
 
   function renderLibrary() {
     const grid = $('#notebookGrid');
@@ -139,12 +201,15 @@ import { bindSplitter, normalizeLayout, normalizeMode, sourceUrl, installDictati
     }
   }
 
-  async function loadMaterials(book) {
+  async function loadMaterials(book, {autoPlan=true}={}) {
     const response = await fetch(`./api/notebooks/${encodeURIComponent(book.id)}/materials`);
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Could not load materials.');
+    if(!notebooks.includes(book))return;
     materialCache.set(book.id, data.materials);
+    reconcileNotebook(book,data.materials); save();
     if (active === book) { renderMaterials(); renderMainIntro(); renderProgress(); }
+    if(autoPlan&&!uploading.has(book.id))await ensurePlan(book);
   }
 
   function renderMainIntro() {
@@ -153,10 +218,7 @@ import { bindSplitter, normalizeLayout, normalizeMode, sourceUrl, installDictati
     const oldScroll = log.scrollTop;
     $('#topicTitle').textContent = courseHeading(active);
     $('#sourceActions').hidden = true;
-    $('#plannerButton').hidden = !active.plan;
-    $('#plannerButton').textContent = active.plan ? 'Review plan' : '';
-    $('#makePlanButton').textContent = active.plan ? 'Review study plan' : 'Make study plan';
-    $('#makePlanButton').disabled = false;
+    syncPlanButtons();
     log.replaceChildren();
     (active.messages?.main || []).forEach((message) => showMessage('main', message));
     log.scrollTop = oldScroll;
@@ -219,19 +281,25 @@ import { bindSplitter, normalizeLayout, normalizeMode, sourceUrl, installDictati
     $('#sideChatPane').hidden = open;
     $('#notesPane').hidden = !open;
     $('#notesPaneButton').setAttribute('aria-pressed', String(open));
+    $('#notesPaneButton').textContent = open ? 'Explore Deeper Chat' : 'Notes';
+    $('#notesPaneButton').title = open ? 'Return to the side chat' : 'Open uploaded notes';
     if (open) renderNotesPane();
   }
 
   function renderProgress() {
-    $('#overallProgress').textContent = `${progress(active)}%`;
-    $('#progressFill').style.width = `${progress(active)}%`;
-    $('#theoryCount').textContent = `${active.theoryDone ?? 0}/${active.topics}`;
-    $('#practiceCount').textContent = `${active.practiceDone ?? 0}/${active.topics * 3}`;
-    $('#masteryCount').textContent = active.mastery ?? 0;
-    const pageCount = lessonPages(active).length;
-    $('#progressStatus').textContent = active.planSaved && pageCount
-      ? `Page ${Math.min((active.pageIndex ?? 0) + 1, pageCount)} of ${pageCount}${active.checkpoint === 'stop' ? ' · saved' : ''}`
-      : active.status;
+    $('#overallProgress').textContent=progress(active)+'%';
+    $('#progressFill').style.width=progress(active)+'%';
+    const tracked=Array.isArray(active.completedPages);
+    $('#theoryLabel').textContent=tracked?'pages studied':'theory covered';
+    $('#theoryCount').textContent=tracked?(active.studiedPageCount||0)+'/'+(active.totalPages||0):(active.theoryDone||0)+'/'+active.topics;
+    $('#practiceCount').textContent=(active.practiceDone||0)+'/'+(active.topics*3);
+    $('#masteryCount').textContent=active.mastery||0;
+    const count=active.totalPages||0,page=currentPage(active);
+    const duplicateCount=Object.keys(active.duplicateMaterials||{}).length;
+    $('#progressStatus').textContent=active.planSaved&&count
+      ? (active.studiedPageCount||0)+' of '+count+' pages studied'+(page?' · next page '+page.page:' · no remaining assigned pages')+(active.skippedPageCount?' · '+active.skippedPageCount+' skipped':'')+(duplicateCount?' · '+duplicateCount+' duplicate file(s) omitted':'')
+      : active.status||'Draft';
+    syncPlanButtons();
   }
 
   function renderMode() {
@@ -332,10 +400,7 @@ import { bindSplitter, normalizeLayout, normalizeMode, sourceUrl, installDictati
     $('#notebookTitle').textContent = active.title;
     $('#topicTitle').textContent = courseHeading(active);
     $('#sourceActions').hidden = true;
-    $('#plannerButton').hidden = !active.plan;
-    $('#plannerButton').textContent = active.plan ? 'Review plan' : '';
-    $('#makePlanButton').textContent = active.plan ? 'Review study plan' : 'Make study plan';
-    $('#paceSelect').value = normalizeMode(active.pace);
+    syncPlanButtons();
     $('#languageSelect').value = active.language ?? 'en';
     renderProgress();
     renderMode();
@@ -366,12 +431,13 @@ import { bindSplitter, normalizeLayout, normalizeMode, sourceUrl, installDictati
   $('#closeNotesPane').onclick = () => setNotesPane(false);
   $('#addNotesFromPane').onclick = () => $('#materialsButton').click();
   $('#importWebsite').onclick = async () => {
-    const address = $('#websiteUrl').value.trim(); if (!address) return;
+    const address = $('#websiteUrl').value.trim(); if (!address||!active) return;
+    const book=active;
     $('#uploadStatus').textContent = 'Importing website…';
     try {
-      const response = await fetch(`./api/notebooks/${encodeURIComponent(active.id)}/materials`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: address.slice(0, 160), type: 'url', content: address }) });
+      const response = await fetch(`./api/notebooks/${encodeURIComponent(book.id)}/materials`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: address.slice(0, 160), type: 'url', content: address }) });
       const data = await response.json(); if (!response.ok) throw new Error(data.error);
-      $('#uploadStatus').textContent = 'Website is ready. Ask the main tutor about it.'; $('#websiteUrl').value = ''; await loadMaterials(active);
+      $('#uploadStatus').textContent = 'Website is ready. Updating study plan…'; $('#websiteUrl').value = ''; await loadMaterials(book);
     } catch (error) { $('#uploadStatus').textContent = error.message; }
   };
   $('#deleteNotebook').onclick = async () => {
@@ -387,7 +453,9 @@ import { bindSplitter, normalizeLayout, normalizeMode, sourceUrl, installDictati
     const book = active;
     const input = event.target;
     const files = [...input.files];
+    if(!book||!files.length)return;
     input.disabled = true;
+    uploading.add(book.id);syncPlanButtons();
     for (const file of files) {
       const type = file.name.toLowerCase().split('.').pop();
       if (!['pdf', 'docx', 'png', 'jpg', 'jpeg', 'webp', 'md', 'txt'].includes(type)) { $('#uploadStatus').textContent = `${file.name}: Unsupported file type.`; continue; }
@@ -398,11 +466,14 @@ import { bindSplitter, normalizeLayout, normalizeMode, sourceUrl, installDictati
         const response = await fetch(`./api/notebooks/${encodeURIComponent(book.id)}/materials`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: file.name, type, content }) });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Upload failed.');
-        $('#uploadStatus').textContent = `${file.name} is ready. Ask the main tutor about it.`;
-        await loadMaterials(book);
+        $('#uploadStatus').textContent = `${file.name} is ready. Preparing study plan…`;
+        await loadMaterials(book,{autoPlan:false});
       } catch (error) { $('#uploadStatus').textContent = `${file.name}: ${error.message}`; }
     }
     input.value = ''; input.disabled = false;
+    uploading.delete(book.id);
+    await ensurePlan(book);
+    if(active===book)$('#uploadStatus').textContent=book.planError||'Study materials and study plan are up to date.';
   };
   window.addEventListener('popstate', () => renderRoute(true));
   window.addEventListener('pagehide', () => {
@@ -425,31 +496,22 @@ import { bindSplitter, normalizeLayout, normalizeMode, sourceUrl, installDictati
     button.onclick = () => $('#' + button.dataset.close).close();
   }
   $('#plannerButton').onclick = () => { renderPlanDialog(); $('#planDialog').showModal(); };
-  $('#makePlanButton').onclick = async () => {
-    if (!active) return;
-    if (active.plan) { renderPlanDialog(); $('#planDialog').showModal(); return; }
-    const button = $('#makePlanButton');
-    button.disabled = true; button.textContent = 'Preparing…';
-    try {
-      const response = await fetch('./api/plan', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ notebookId: active.id, language: active.language || 'en', goal: active.goal || '' }) });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Could not create a plan.');
-      active.plan = data.plan; active.planSaved = false; save();
-      renderPlanDialog(); $('#planDialog').showModal();
-      renderMainIntro();
-    } catch (error) { alert(error.message); }
-    finally { button.disabled = false; button.textContent = active?.plan ? 'Review study plan' : 'Make study plan'; }
+  $('#makePlanButton').onclick=async()=>{
+    const book=active;if(!book)return;
+    if(!materialCache.has(book.id))await loadMaterials(book,{autoPlan:false});
+    if(unplannedIds(book,filesFor(book)).length||!book.plan)await ensurePlan(book,{manual:true});
+    if(active!==book)return;
+    if(book.plan){renderPlanDialog();$('#planDialog').showModal();}
+    else if(!filesFor(book).length&&book.id!=='calculus')alert('Upload a PDF or other study material first.');
   };
-  $('#savePlanButton').onclick = () => {
-    if (!active?.plan) return;
-    active.planSaved = true; active.topics = active.plan.topics.length;
-    Object.assign(active, { topicIndex: 0, pageIndex: 0, theoryDone: 0, practiceDone: 0, mastery: 0, status: 'Plan saved' });
-    save(); renderProgress(); renderPlanDialog(); renderMainIntro(); $('#planDialog').close();
+  $('#savePlanButton').onclick=()=>{
+    if(!active?.plan)return;
+    active.planSaved=true;save();renderMainIntro();renderProgress();$('#planDialog').close();
   };
   function renderPlanDialog() {
     const roadmap = $('#roadmap'); roadmap.replaceChildren();
     const plan = active?.plan;
-    $('#planStatus').textContent = active?.planSaved ? 'Plan saved · teaching can begin.' : plan ? 'Review and save to begin teaching.' : 'No plan yet.';
+    $('#planStatus').textContent = active?.planSaved ? 'Automatically saved · your earlier progress is preserved.' : plan ? 'Review and save to begin teaching.' : 'No plan yet.';
     $('#savePlanButton').hidden = !plan || active?.planSaved;
     if (!plan) return;
     $('#planIntro').textContent = plan.summary || 'Proposed sequence based on your uploaded material.';
@@ -459,11 +521,13 @@ import { bindSplitter, normalizeLayout, normalizeMode, sourceUrl, installDictati
       const description = document.createElement('div');
       const title = document.createElement('strong'); title.textContent = topic.title;
       const detail = document.createElement('small'); detail.textContent = topic.description;
-      description.append(title, detail); row.append(number, description); roadmap.append(row);
+      const sourceStatus=document.createElement('span'); sourceStatus.className='topic-source-status';
+      const done=new Set(active.completedPages||[]),anchor=topic.sourceMaterialId+':'+topic.sourcePage;
+      sourceStatus.textContent=(topic.source||'')+(done.has(anchor)?' · source page studied':'');
+      description.append(title, detail,sourceStatus); row.append(number, description); roadmap.append(row);
     });
   }
   $('#sourceButton').onclick = () => $('#sourceDialog').showModal();
-  $('#paceSelect').onchange = (event) => { active.pace = event.target.value; save(); };
   $('#languageSelect').onchange = (event) => { active.language = event.target.value; save(); };
   for (const button of $$('[data-mode]')) {
     button.onclick = () => { active.mode = button.dataset.mode; renderMode(); save(); };
@@ -485,8 +549,8 @@ import { bindSplitter, normalizeLayout, normalizeMode, sourceUrl, installDictati
       panes.main.log.append(notice);
       return;
     }
-    const index = active.pageIndex ?? 0;
-    if (!active.messages?.main?.some((message) => message.lesson && message.pageIndex === index)) return;
+    const page=currentPage(active);
+    if (!active.messages?.main?.some(message=>message.lesson&&(message.pageKey===pageKey(page)||(!message.pageKey&&message.visual?.materialId===page.materialId&&message.visual?.page===page.page)))) return;
     const template = panes.main.sample.find((node) => node.id === 'checkpoint');
     if (template) {
       const control = template.cloneNode(true);
@@ -503,11 +567,9 @@ import { bindSplitter, normalizeLayout, normalizeMode, sourceUrl, installDictati
     if (!button) return;
     const { action } = button.dataset;
     if (action !== 'again') {
-      active.pageIndex = (active.pageIndex ?? 0) + 1;
-      const next = currentPage(active);
-      const planPosition = active.plan?.topics.findIndex((topic) => topic.source === next?.label);
-      if (planPosition >= 0) active.topicIndex = planPosition;
-      active.theoryDone = Math.min(active.topics, Math.round(active.topics * active.pageIndex / Math.max(lessonPages(active).length, 1)));
+      const page=currentPage(active);
+      if(page?.materialId==='sample'){active.sampleDone=true;active.theoryDone=active.topics;}
+      else finishPage(active,page,filesFor(active),Boolean(page?.unreadable));
     }
     active.checkpoint = action;
     renderProgress();
@@ -533,6 +595,7 @@ import { bindSplitter, normalizeLayout, normalizeMode, sourceUrl, installDictati
   async function sendMessage(target, instruction) {
       const pane = panes[target];
       const book = active;
+      if(!book)return;
       const value = instruction ?? pane.input.value.trim();
       const requestId = `${book.id}/${target}`;
       if (!value || pending.has(requestId)) return;
@@ -549,17 +612,22 @@ import { bindSplitter, normalizeLayout, normalizeMode, sourceUrl, installDictati
       updatePending(target);
       if (target === 'main') renderLessonControls();
       let reply;
+      const lessonPage=target==='main'&&book.planSaved?currentPage(book):null;
+      const lessonIndex=book.pageIndex??0;
+      const windowedPlan=target==='main'?planWindow(book):{plan:[],topicIndex:0};
+      const done=new Set(book.completedPages||[]);
+      const completedSources=materialPages(filesFor(book)).filter(p=>done.has(pageKey(p))).map(p=>p.label).slice(-100);
       try {
         const response = await fetch('./api/chat', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ notebookId: book.id, target, mode, language: book.language ?? 'en', pace: normalizeMode(book.pace), message: value, history, plan: target === 'main' && book.planSaved ? book.plan.topics : [], topicIndex: book.topicIndex ?? 0, currentPage: target === 'main' && book.planSaved ? currentPage(book) : null }),
+          body: JSON.stringify({ notebookId: book.id, target, mode, language: book.language ?? 'en', pace: 'deep', message: value, history, ...windowedPlan, currentPage: lessonPage, completedSources }),
         });
         const data = await response.json();
       if (!response.ok || typeof data.answer !== 'string') {
           reply = { text: data.error ?? 'The tutor could not answer. Try again.', kind: 'notice' };
         } else {
-          reply = { text: data.answer, evidence: data.evidence, visual: data.visual, outside: data.outside, kind: 'tutor', mode, lesson: data.lesson, topicIndex: book.topicIndex ?? 0, pageIndex: book.pageIndex ?? 0 };
+          reply = { text: data.answer, evidence: data.evidence, visual: data.visual, outside: data.outside, kind: 'tutor', mode, lesson: data.lesson, topicIndex: book.topicIndex ?? 0, pageIndex:lessonIndex,pageKey:pageKey(lessonPage) };
         }
       } catch {
         reply = { text: 'The tutor server is unavailable. Open the preview from the Node server and try again.', kind: 'notice' };
