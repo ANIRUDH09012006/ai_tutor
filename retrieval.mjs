@@ -94,10 +94,13 @@ async function embed(apiKey, model, requests, signal) {
 }
 // A bounded semantic candidate pool keeps free-tier latency/quota predictable.
 // Small notebooks search every chunk; large ones use BM25 candidates plus evenly spaced samples.
-export async function retrieve(passages, { question, context='', currentSource='', extraQueries=[], apiKey, embeddingModel, limit=8, semanticLimit=48 }={}) {
+export async function retrieveDetailed(passages, { question, context='', currentSource='', extraQueries=[], apiKey, embeddingModel, limit=8, semanticLimit=48, embedderFn }={}) {
   const lexical=rankLexical(passages,question,context,currentSource,extraQueries);
-  if(!lexical.length) return [];
+  if(!lexical.length) return {results:[],mode:'bm25',embeddingStatus:'disabled',fallbackReason:null};
   let ranked=lexical;
+  const semanticConfigured=Boolean(apiKey&&embeddingModel&&embeddingModel!=='off');
+  let embeddingStatus=semanticConfigured?'failed':'disabled';
+  let fallbackReason=semanticConfigured?'embedding_request_failed':null;
   if(apiKey && embeddingModel && embeddingModel!=='off') {
     try {
       const capacity=Math.max(8,Math.min(64,semanticLimit));
@@ -113,7 +116,8 @@ export async function retrieve(passages, { question, context='', currentSource='
       const missing=pool.filter(x=>!cache.has(digest(model,x.passage.label+'\n'+x.passage.text)));
       const query=[question,...extraQueries.slice(0,3),context.slice(-600)].filter(Boolean).join('\n').slice(0,4000);
       const requests=[{text:query,taskType:'RETRIEVAL_QUERY'},...missing.map(x=>({text:x.passage.label+'\n'+x.passage.text,taskType:'RETRIEVAL_DOCUMENT'}))];
-      const [q,...values]=await embed(apiKey,model,requests,AbortSignal.timeout(8000));
+      const embedder=typeof embedderFn==='function'?embedderFn:embed;
+      const [q,...values]=await embedder(apiKey,model,requests,AbortSignal.timeout(8000));
       missing.forEach((x,i)=>store(digest(model,x.passage.label+'\n'+x.passage.text),values[i]));
       const semantic=pool.map(x=>({...x,similarity:cosine(q,cache.get(digest(model,x.passage.label+'\n'+x.passage.text)))}))
         .sort((a,b)=>b.similarity-a.similarity||a.index-b.index);
@@ -121,7 +125,9 @@ export async function retrieve(passages, { question, context='', currentSource='
       // Reciprocal rank fusion avoids comparing raw BM25 and cosine scales.
       ranked=lexical.map((x,i)=>({...x,score:(x.score>0?1/(30+i):0)+(semRank.has(x.index)?1.2/(30+semRank.get(x.index)):0)}))
         .sort((a,b)=>b.score-a.score||a.index-b.index);
-    } catch { /* Lexical retrieval remains available if embeddings fail or quota is exhausted. */ }
+      embeddingStatus='used';
+      fallbackReason=null;
+    } catch { /* Keep the app available while exposing fallback status to diagnostics and benchmarks. */ }
   }
   const chosen=[], used=new Set(), pages=new Map();
   for(const item of ranked) {
@@ -141,5 +147,11 @@ export async function retrieve(passages, { question, context='', currentSource='
       }
     }
   }
-  return chosen;
+  return {results:chosen,mode:embeddingStatus==='used'?'hybrid':'bm25',embeddingStatus,fallbackReason};
+}
+
+// Backward-compatible application API. Call retrieveDetailed when benchmark
+// tooling needs to distinguish real semantic retrieval from lexical fallback.
+export async function retrieve(passages, options={}) {
+  return (await retrieveDetailed(passages,options)).results;
 }
