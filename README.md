@@ -5,7 +5,7 @@
 
 Learn is a learning orchestration system, not simply a chat interface connected to a large language model. It combines deterministic course control, source retrieval, context-aware teaching, structured learner memory, response verification and rubric-based assessment in a single workspace. The model generates explanations; application logic governs what should be taught, what evidence should be used, how progress changes and how results are checked.
 
-**[Watch the narrated product demo (~100 seconds)](demo/Learn-demo.mp4)** · [Implementation status](docs/FEATURE-STATUS.md) · [Development history](https://github.com/ANIRUDH09012006/ai_tutor/commits/intelligence-upgrade/) · [Deployment instructions](#10-deployment-on-render)
+**[Watch the narrated product demo (~100 seconds)](demo/Learn-demo.mp4)** · [Implementation status](docs/FEATURE-STATUS.md) · [RAG evaluation harness](eval/rag/README.md) · [Development history](https://github.com/ANIRUDH09012006/ai_tutor/commits/intelligence-upgrade/) · [Deployment instructions](#10-deployment-on-render)
 
 The repository contains the runnable application and the demo recording. The recorded demo predates the final assessment additions; see the live Practice & weak topics workflow for those features. A public Render URL should be supplied in the hackathon submission after successful end-to-end verification; this document does not invent a deployment URL.
 
@@ -445,3 +445,4 @@ AI is a functional component of the product and was also used during development
 ---
 
 **Learn: understand the material, demonstrate understanding, and return to what needs practice.**
+
