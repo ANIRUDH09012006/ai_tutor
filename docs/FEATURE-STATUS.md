@@ -10,6 +10,7 @@ This document supersedes the initial prototype status matrix. See [README](../RE
 | Deep teaching and source continuity | Implemented | gemini-chat.mjs, tutor-intelligence.mjs; coverage not guaranteed |
 | Deterministic command routing | Implemented | learn-intent.mjs; supported phrases rather than full semantic classification |
 | Hybrid RAG and direct-page lessons | Implemented | retrieval.mjs, gemini-chat.mjs; bounded semantic candidates |
+| RAG evaluation harness | Implemented | eval/rag; offline metrics and synthetic smoke fixture tested; live Gemini embedding and answer evaluation still pending |
 | Main/side tutors and source scope | Implemented | separate conversations; source-grounded and explicitly external modes |
 | Unsupported-answer handling | Partial | grounded prompt and checks; unsupported replies can become generic validation errors |
 | Free-text reasoning questions and marking | Implemented | assessment.mjs; provider integration not verified here |
@@ -21,3 +22,4 @@ This document supersedes the initial prototype status matrix. See [README](../RE
 | Response review, optional fallback, diagnostics | Implemented | gemini-chat.mjs and ai-providers.mjs; alternative adapters unverified live |
 | Render deployment | Configured | render.yaml, deployment.mjs; public URL and live end-to-end run not verified here |
 | Production authentication/durable database | Not implemented | anonymous in-memory sessions and ephemeral demo storage |
+
