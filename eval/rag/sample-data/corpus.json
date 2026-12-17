@@ -1,0 +1,29 @@
+[
+  {
+    "id": "sample-thermal",
+    "name": "Synthetic Thermal Notes",
+    "type": "text",
+    "pages": [
+      {"page": 1, "text": "Fourier conduction states that heat flux is proportional to the negative temperature gradient. In one dimension, q double-prime equals negative thermal conductivity times dT/dx. Conductivity has units of watts per metre kelvin."},
+      {"page": 2, "text": "Newton cooling models convection between a surface and surrounding fluid. Heat transfer rate equals h times surface area times the surface-to-fluid temperature difference. The convection coefficient h has units of watts per square metre kelvin."}
+    ]
+  },
+  {
+    "id": "sample-linear-algebra",
+    "name": "Synthetic Linear Algebra Notes",
+    "type": "text",
+    "pages": [
+      {"page": 1, "text": "The dot product of vectors is the sum of pairwise products of corresponding components. It is a scalar and can express projection or similarity when vectors are normalized."},
+      {"page": 2, "text": "Matrix multiplication combines rows of the first matrix with columns of the second. The inner dimensions must match, and the result uses the outer dimensions."}
+    ]
+  },
+  {
+    "id": "sample-learning",
+    "name": "Synthetic Learning Notes",
+    "type": "text",
+    "pages": [
+      {"page": 1, "text": "Spaced retrieval practice schedules recall after increasing intervals. Learners attempt to retrieve an idea from memory before reviewing the source, which can strengthen later recall."},
+      {"page": 2, "text": "Interleaved practice mixes problem types during a study session. The learner must choose a method for each problem rather than repeating one procedure in a blocked sequence."}
+    ]
+  }
+]
