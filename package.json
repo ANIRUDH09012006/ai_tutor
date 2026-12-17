@@ -12,6 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "test:rag-eval": "node --test tests/unit/rag-evaluation.test.mjs",
+    "bench:rag": "node eval/rag/benchmark.mjs",
     "db:migrate": "drizzle-kit migrate",
     "db:generate": "drizzle-kit generate",
     "seed": "tsx src/server/seed.ts"
@@ -40,3 +42,4 @@
     "pdfjs-dist": "^5.4.624"
   }
 }
+
